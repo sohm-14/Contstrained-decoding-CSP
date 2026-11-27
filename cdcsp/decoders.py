@@ -1,0 +1,214 @@
+"""Five ways to get a JSON record out of a language model.
+
+    soft        prompt only, free greedy generation        (generate-and-test)
+    fc_schema   greedy + mask from the JSON schema          (the report's hard condition)
+    bt_grounded greedy + schema mask; grounding checked only
+                when a value is finished, then chronological
+                backtracking                                (backtracking, no lookahead)
+    fc_grounded greedy + mask that forward-checks grounding (forward checking)
+    beam_grounded forward-checked mask + best-first beam
+                search per field                            (forward checking + search)
+
+The JSON keys and punctuation are forced. The model only chooses the value tokens.
+"""
+import json
+import time
+
+from .constraints import StringField, make_fields
+from .data import FIELDS
+
+MAX_VALUE_STEPS = 24
+BT_K = 8            # candidates tried per node in backtracking
+BT_BUDGET = 60      # LM calls per field before backtracking gives up
+BEAM = 4
+
+
+def layout():
+    """Forced text before each field value, and the text that closes the record."""
+    pre = {}
+    for i, f in enumerate(FIELDS):
+        lead = "{" if i == 0 else ", "
+        pre[f] = f'{lead}"{f}": ' + ('"' if f != "age" else "")
+    return pre, "}"
+
+
+class Stats:
+    def __init__(self):
+        self.lm_calls = 0
+        self.dead_ends = 0
+        self.backtracks = 0
+        self.gave_up = 0
+
+
+# ---------------------------------------------------------------- token moves
+
+def moves(lm, text, value, field, closer, mode, limit=None):
+    """Yield allowed (token_text, logprob, new_value, closed, used_closer) in model order.
+
+    mode 'fc' : a token is allowed only if the new prefix is still *feasible*
+                (some completion satisfies every constraint), and a closing
+                token only if the value is *complete*.
+    mode 'bt' : a token is allowed if the new prefix is *consistent* (syntax only);
+                a closing token is allowed on syntax only; grounding is checked
+                by the caller after the value closes.
+    """
+    is_str = isinstance(field, StringField)
+    n = 0
+    for tok_text, lp in lm.ranked(text):
+        if limit is not None and n >= limit:
+            return
+        if not tok_text:
+            continue
+        if is_str:
+            q = tok_text.find('"')
+            if q == -1:
+                body, rest = tok_text, None
+            else:
+                body, rest = tok_text[:q], tok_text[q:]
+        else:
+            j = 0
+            while j < len(tok_text) and tok_text[j].isdigit():
+                j += 1
+            body, rest = tok_text[:j], (tok_text[j:] or None)
+        new = value + body
+        if rest is None:  # continue the value
+            ok = field.feasible(new) if mode == "fc" else field.consistent(new)
+            if ok:
+                n += 1
+                yield tok_text, lp, new, False, ""
+        else:  # this token closes the value
+            if not closer.startswith(rest):
+                continue
+            if mode == "fc":
+                ok = field.complete(new)
+            else:
+                ok = field.consistent(new) and (new != "" or is_str)
+            if ok:
+                n += 1
+                yield tok_text, lp, new, True, rest
+
+
+def finish(text, closer, used):
+    return text + closer[len(used):]
+
+
+# ---------------------------------------------------------------- per-field search
+
+def greedy_field(lm, text, field, closer, stats):
+    value = ""
+    for _ in range(MAX_VALUE_STEPS):
+        stats.lm_calls += lm.cost(text)
+        m = next(moves(lm, text, value, field, closer, "fc"), None)
+        if m is None:  # cannot happen with a feasible start; kept as a guard
+            stats.dead_ends += 1
+            break
+        tok, _, value, closed, used = m
+        if closed:
+            return finish(text + tok, closer, used), value
+        text += tok
+    stats.gave_up += 1
+    return text + closer, value
+
+
+def backtrack_field(lm, text, field, closer, stats):
+    budget = [BT_BUDGET]
+
+    def dfs(text, value, depth):
+        if depth >= MAX_VALUE_STEPS or budget[0] <= 0:
+            return None
+        c = lm.cost(text)
+        stats.lm_calls += c
+        budget[0] -= c
+        for tok, _, new, closed, used in moves(lm, text, value, field, closer, "bt", limit=BT_K):
+            if closed:
+                if field.complete(new):          # constraint checked only now
+                    return finish(text + tok, closer, used), new
+                stats.dead_ends += 1             # full assignment broke a rule
+                continue
+            r = dfs(text + tok, new, depth + 1)
+            if r is not None:
+                return r
+            if budget[0] <= 0:
+                return None
+        stats.backtracks += 1
+        return None
+
+    r = dfs(text, "", 0)
+    if r is None:
+        stats.gave_up += 1
+        return greedy_field_schema(lm, text, field, closer, stats)
+    return r
+
+
+def greedy_field_schema(lm, text, field, closer, stats):
+    """Fallback when backtracking runs out of budget: plain schema greedy."""
+    loose = type(field)(None)
+    return greedy_field(lm, text, loose, closer, stats)
+
+
+def beam_field(lm, text, field, closer, stats):
+    beams = [(0.0, text, "")]        # (log-prob, text, value)
+    done = []
+    for _ in range(MAX_VALUE_STEPS):
+        cand = []
+        for score, t, v in beams:
+            stats.lm_calls += lm.cost(t)
+            for tok, lp, new, closed, used in moves(lm, t, v, field, closer, "fc", limit=BEAM):
+                if closed:
+                    done.append((score + lp, finish(t + tok, closer, used), new))
+                else:
+                    cand.append((score + lp, t + tok, new))
+        cand.sort(key=lambda x: -x[0])
+        beams = cand[:BEAM]
+        best_done = max((d[0] for d in done), default=float("-inf"))
+        # log-probs only go down, so no open beam can beat a finished one that is better
+        if not beams or best_done >= beams[0][0]:
+            break
+    if not done:
+        stats.gave_up += 1
+        return greedy_field(lm, text, field, closer, stats)
+    _, t, v = max(done, key=lambda d: d[0])
+    return t, v
+
+
+# ---------------------------------------------------------------- full records
+
+def constrained(lm, sentence, method):
+    grounded = method != "fc_schema"
+    fields = make_fields(sentence, grounded)
+    search = {"fc_schema": greedy_field, "fc_grounded": greedy_field,
+              "bt_grounded": backtrack_field, "beam_grounded": beam_field}[method]
+    if method == "bt_grounded":
+        fields = make_fields(sentence, True)
+    pre, end = layout()
+    stats = Stats()
+    text = ""
+    for i, f in enumerate(FIELDS):
+        text += pre[f] if i == 0 else ""
+        nxt = pre[FIELDS[i + 1]] if i + 1 < len(FIELDS) else end
+        closer = ('"' if f != "age" else "") + nxt
+        text, _ = search(lm, text, fields[f], closer, stats)
+    return text, stats
+
+
+def run(lm, item, method, prompt):
+    lm.set_prompt(prompt)
+    t0 = time.time()
+    if method == "soft":
+        stats = Stats()
+        out = lm.generate_free(max_new_tokens=80)
+        stats.lm_calls = None
+    else:
+        out, stats = constrained(lm, item["sentence"], method)
+    return {"id": item["id"], "method": method, "output": out,
+            "seconds": round(time.time() - t0, 2),
+            "lm_calls": stats.lm_calls, "dead_ends": stats.dead_ends,
+            "backtracks": stats.backtracks, "gave_up": stats.gave_up}
+
+
+def check_json(out):
+    try:
+        json.loads(out)
+        return True
+    except Exception:
+        return False

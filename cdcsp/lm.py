@@ -1,0 +1,74 @@
+"""Language-model wrapper. ``ranked(text)`` returns the next-token candidates for
+prompt + text, best first, as (token_text, log_prob). Results are cached, so
+``cost(text)`` tells how many new forward passes a call needs (0 or 1)."""
+import torch
+
+TOP = 3000  # candidates kept per step; masked argmax only needs the first legal one
+
+
+class HFLM:
+    def __init__(self, name="Qwen/Qwen2.5-0.5B-Instruct", threads=None):
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+        if threads:
+            torch.set_num_threads(threads)
+        self.tok = AutoTokenizer.from_pretrained(name)
+        self.model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32).eval()
+        special = set(self.tok.all_special_ids) | set(self.tok.added_tokens_decoder.keys())
+        self.vocab = [("" if i in special else self.tok.decode([i]))
+                      for i in range(self.model.config.vocab_size)]
+        self.prompt = ""
+        self.cache = {}
+
+    def set_prompt(self, user_msg):
+        msgs = [{"role": "user", "content": user_msg}]
+        self.prompt = self.tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
+        self.cache = {}
+
+    def cost(self, text):
+        return 0 if text in self.cache else 1
+
+    @torch.no_grad()
+    def _forward(self, text):
+        ids = self.tok(self.prompt + text, return_tensors="pt", add_special_tokens=False).input_ids
+        logits = self.model(ids).logits[0, -1]
+        lp = torch.log_softmax(logits.float(), -1)
+        v, i = torch.topk(lp, TOP)
+        return list(zip(i.tolist(), v.tolist()))
+
+    def ranked(self, text):
+        if text not in self.cache:
+            self.cache[text] = self._forward(text)
+        for i, lp in self.cache[text]:
+            yield self.vocab[i], lp
+
+    @torch.no_grad()
+    def generate_free(self, max_new_tokens=80):
+        ids = self.tok(self.prompt, return_tensors="pt", add_special_tokens=False).input_ids
+        out = self.model.generate(ids, max_new_tokens=max_new_tokens, do_sample=False,
+                                  pad_token_id=self.tok.eos_token_id)
+        return self.tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True)
+
+
+class FakeLM:
+    """Tiny scripted LM for tests. ``preference`` is a list of token strings (same
+    order at every step) or a function text -> list."""
+
+    def __init__(self, preference, free_output=""):
+        self.preference = preference
+        self.free_output = free_output
+        self.cache = set()
+
+    def set_prompt(self, _):
+        self.cache = set()
+
+    def cost(self, text):
+        return 0 if text in self.cache else 1
+
+    def ranked(self, text):
+        self.cache.add(text)
+        pref = self.preference(text) if callable(self.preference) else self.preference
+        for k, t in enumerate(pref):
+            yield t, -0.1 * (k + 1)
+
+    def generate_free(self, max_new_tokens=80):
+        return self.free_output

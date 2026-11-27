@@ -1,0 +1,111 @@
+"""Run every decoding method on the synthetic extraction set and write results/.
+
+    python run_experiment.py                 # all 5 methods, 40 items
+    python run_experiment.py --n 5 --methods fc_schema fc_grounded
+"""
+import argparse
+import json
+import os
+import time
+
+from cdcsp.data import FIELDS, make_dataset
+from cdcsp.decoders import run
+from cdcsp.lm import HFLM
+from cdcsp.scoring import PROMPT, score
+
+METHODS = ["soft", "fc_schema", "bt_grounded", "fc_grounded", "beam_grounded"]
+LABELS = {
+    "soft": "Prompt only (soft)",
+    "fc_schema": "Schema mask, greedy (report's hard)",
+    "bt_grounded": "Grounded, backtracking (no lookahead)",
+    "fc_grounded": "Grounded, forward checking",
+    "beam_grounded": "Grounded, forward checking + beam",
+}
+
+
+def summarize(rows, methods):
+    out = {}
+    for m in methods:
+        rs = [r for r in rows if r["method"] == m]
+        if not rs:
+            continue
+        n = len(rs)
+        fh = sum(sum(r["score"]["field_hits"].values()) for r in rs)
+        calls = [r["lm_calls"] for r in rs if r["lm_calls"] is not None]
+        out[m] = {
+            "n": n,
+            "valid": sum(r["score"]["valid"] for r in rs),
+            "usable_correct": sum(r["score"]["usable_correct"] for r in rs),
+            "clean_all_correct": sum(r["score"]["clean_all_correct"] for r in rs),
+            "field_acc": round(100 * fh / (4 * n), 1),
+            "per_field": {f: sum(r["score"]["field_hits"][f] for r in rs) for f in FIELDS},
+            "sec_per_output": round(sum(r["seconds"] for r in rs) / n, 2),
+            "lm_calls_per_output": round(sum(calls) / len(calls), 1) if calls else None,
+            "dead_ends": sum(r["dead_ends"] for r in rs),
+            "backtracks": sum(r["backtracks"] for r in rs),
+            "gave_up": sum(r["gave_up"] for r in rs),
+        }
+    return out
+
+
+def table(summary):
+    ms = list(summary)
+    pct = lambda k, m: f"{100*summary[m][k]/summary[m]['n']:.0f}% ({summary[m][k]}/{summary[m]['n']})"
+    lines = ["| Measure | " + " | ".join(LABELS[m] for m in ms) + " |",
+             "|---|" + "---|" * len(ms)]
+    rows = [("Valid output", lambda m: pct("valid", m)),
+            ("Usable and correct", lambda m: pct("usable_correct", m)),
+            ("All fields correct after cleanup", lambda m: pct("clean_all_correct", m)),
+            ("Field-level accuracy", lambda m: f"{summary[m]['field_acc']}%")]
+    rows += [(f"  {f} correct", (lambda f: lambda m: f"{summary[m]['per_field'][f]}/{summary[m]['n']}")(f))
+             for f in FIELDS]
+    rows += [("LM forward passes per output", lambda m: str(summary[m]["lm_calls_per_output"] or "n/a (free generation)")),
+             ("Dead ends hit", lambda m: str(summary[m]["dead_ends"])),
+             ("Backtracks", lambda m: str(summary[m]["backtracks"])),
+             ("Seconds per output (CPU)", lambda m: str(summary[m]["sec_per_output"]))]
+    for name, fn in rows:
+        lines.append(f"| {name} | " + " | ".join(fn(m) for m in ms) + " |")
+    return "\n".join(lines)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--n", type=int, default=40)
+    ap.add_argument("--methods", nargs="+", default=METHODS)
+    ap.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
+    ap.add_argument("--out", default="results")
+    a = ap.parse_args()
+    os.makedirs(a.out, exist_ok=True)
+    data = make_dataset(a.n)
+    lm = HFLM(a.model)
+    raw = os.path.join(a.out, "raw.jsonl")
+    done = set()
+    rows = []
+    if os.path.exists(raw):
+        for line in open(raw):
+            r = json.loads(line)
+            done.add((r["method"], r["id"]))
+            rows.append(r)
+    with open(raw, "a") as fh:
+        for m in a.methods:
+            for item in data:
+                if (m, item["id"]) in done:
+                    continue
+                r = run(lm, item, m, PROMPT.format(sentence=item["sentence"]))
+                r["sentence"], r["gold"] = item["sentence"], item["gold"]
+                r["score"] = score(r["output"], item["gold"])
+                rows.append(r)
+                fh.write(json.dumps(r) + "\n")
+                fh.flush()
+                print(f"[{time.strftime('%H:%M:%S')}] {m:14s} #{item['id']:02d} "
+                      f"valid={r['score']['valid']!s:5} ok={r['score']['clean_all_correct']!s:5} "
+                      f"{r['seconds']}s  {r['output'][:90]!r}", flush=True)
+    s = summarize(rows, [m for m in METHODS if m in a.methods])
+    json.dump(s, open(os.path.join(a.out, "summary.json"), "w"), indent=2)
+    open(os.path.join(a.out, "summary.md"), "w").write(
+        f"Model: {a.model}, greedy, {a.n} items, CPU.\n\n" + table(s) + "\n")
+    print(table(s))
+
+
+if __name__ == "__main__":
+    main()

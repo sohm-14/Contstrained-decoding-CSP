@@ -49,6 +49,23 @@ class HFLM:
         return self.tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True)
 
 
+    def generate_outlines(self, max_new_tokens=80):
+        """The report's hard condition: Outlines compiles the JSON schema into an
+        automaton and masks tokens, but the model writes keys and whitespace itself."""
+        import outlines
+        from pydantic import BaseModel
+
+        if not hasattr(self, "_outlines"):
+            class Person(BaseModel):
+                name: str
+                age: int
+                city: str
+                job: str
+            om = outlines.from_transformers(self.model, self.tok)
+            self._outlines = outlines.Generator(om, Person)
+        return self._outlines(self.prompt, max_new_tokens=max_new_tokens, do_sample=False)
+
+
 class FakeLM:
     """Tiny scripted LM for tests. ``preference`` is a list of token strings (same
     order at every step) or a function text -> list."""

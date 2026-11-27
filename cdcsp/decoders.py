@@ -194,9 +194,9 @@ def constrained(lm, sentence, method):
 def run(lm, item, method, prompt):
     lm.set_prompt(prompt)
     t0 = time.time()
-    if method == "soft":
+    if method in ("soft", "outlines"):
         stats = Stats()
-        out = lm.generate_free(max_new_tokens=80)
+        out = (lm.generate_free if method == "soft" else lm.generate_outlines)(max_new_tokens=80)
         stats.lm_calls = None
     else:
         out, stats = constrained(lm, item["sentence"], method)

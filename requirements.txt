@@ -1,3 +1,5 @@
 torch>=2.2
 transformers>=4.45
 pytest
+outlines>=1.3
+pydantic

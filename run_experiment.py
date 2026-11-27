@@ -14,10 +14,11 @@ from cdcsp.decoders import run
 from cdcsp.lm import HFLM
 from cdcsp.scoring import PROMPT, score
 
-METHODS = ["soft", "fc_schema", "bt_grounded", "fc_grounded", "beam_grounded"]
+METHODS = ["soft", "outlines", "fc_schema", "bt_grounded", "fc_grounded", "beam_grounded"]
 LABELS = {
     "soft": "Prompt only (soft)",
-    "fc_schema": "Schema mask, greedy (report's hard)",
+    "outlines": "Outlines schema mask (report's hard)",
+    "fc_schema": "Schema mask, forced keys (this repo)",
     "bt_grounded": "Grounded, backtracking (no lookahead)",
     "fc_grounded": "Grounded, forward checking",
     "beam_grounded": "Grounded, forward checking + beam",
@@ -76,19 +77,24 @@ def main():
     ap.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
     ap.add_argument("--split", choices=["easy", "hard"], default="easy")
     ap.add_argument("--out", default=None, help="default: results/<split>")
+    ap.add_argument("--summarize-only", action="store_true",
+                    help="rebuild summary.md / summary.json from raw.jsonl, no model")
     a = ap.parse_args()
     a.out = a.out or os.path.join("results", a.split)
     os.makedirs(a.out, exist_ok=True)
     data = make_dataset(a.n, split=a.split)
-    lm = HFLM(a.model)
+    lm = None if a.summarize_only else HFLM(a.model)
     raw = os.path.join(a.out, "raw.jsonl")
     done = set()
     rows = []
     if os.path.exists(raw):
         for line in open(raw):
             r = json.loads(line)
-            done.add((r["method"], r["id"]))
-            rows.append(r)
+            if (r["method"], r["id"]) not in done:
+                done.add((r["method"], r["id"]))
+                rows.append(r)
+    if a.summarize_only:
+        a.methods = []
     with open(raw, "a") as fh:
         for m in a.methods:
             for item in data:
@@ -103,7 +109,7 @@ def main():
                 print(f"[{time.strftime('%H:%M:%S')}] {m:14s} #{item['id']:02d} "
                       f"valid={r['score']['valid']!s:5} ok={r['score']['clean_all_correct']!s:5} "
                       f"{r['seconds']}s  {r['output'][:90]!r}", flush=True)
-    s = summarize(rows, [m for m in METHODS if m in a.methods])
+    s = summarize(rows, [m for m in METHODS if any(r["method"] == m for r in rows)])
     json.dump(s, open(os.path.join(a.out, "summary.json"), "w"), indent=2)
     open(os.path.join(a.out, "summary.md"), "w").write(
         f"Model: {a.model}, greedy, {a.n} items, split={a.split}, CPU.\n\n" + table(s) + "\n")

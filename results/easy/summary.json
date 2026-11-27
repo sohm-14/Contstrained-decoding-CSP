@@ -17,6 +17,24 @@
     "backtracks": 0,
     "gave_up": 0
   },
+  "outlines": {
+    "n": 40,
+    "valid": 40,
+    "usable_correct": 22,
+    "clean_all_correct": 22,
+    "field_acc": 80.6,
+    "per_field": {
+      "name": 34,
+      "age": 38,
+      "city": 22,
+      "job": 35
+    },
+    "sec_per_output": 16.83,
+    "lm_calls_per_output": null,
+    "dead_ends": 0,
+    "backtracks": 0,
+    "gave_up": 0
+  },
   "fc_schema": {
     "n": 40,
     "valid": 40,

@@ -1,6 +1,7 @@
 """Run every decoding method on the synthetic extraction set and write results/.
 
-    python run_experiment.py                 # all 5 methods, 40 items
+    python run_experiment.py                 # all 5 methods, 40 items, easy split
+    python run_experiment.py --split hard    # sentences with distractors
     python run_experiment.py --n 5 --methods fc_schema fc_grounded
 """
 import argparse
@@ -73,10 +74,12 @@ def main():
     ap.add_argument("--n", type=int, default=40)
     ap.add_argument("--methods", nargs="+", default=METHODS)
     ap.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
-    ap.add_argument("--out", default="results")
+    ap.add_argument("--split", choices=["easy", "hard"], default="easy")
+    ap.add_argument("--out", default=None, help="default: results/<split>")
     a = ap.parse_args()
+    a.out = a.out or os.path.join("results", a.split)
     os.makedirs(a.out, exist_ok=True)
-    data = make_dataset(a.n)
+    data = make_dataset(a.n, split=a.split)
     lm = HFLM(a.model)
     raw = os.path.join(a.out, "raw.jsonl")
     done = set()
@@ -103,7 +106,7 @@ def main():
     s = summarize(rows, [m for m in METHODS if m in a.methods])
     json.dump(s, open(os.path.join(a.out, "summary.json"), "w"), indent=2)
     open(os.path.join(a.out, "summary.md"), "w").write(
-        f"Model: {a.model}, greedy, {a.n} items, CPU.\n\n" + table(s) + "\n")
+        f"Model: {a.model}, greedy, {a.n} items, split={a.split}, CPU.\n\n" + table(s) + "\n")
     print(table(s))
 
 

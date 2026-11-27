@@ -1,0 +1,92 @@
+{
+  "soft": {
+    "n": 40,
+    "valid": 0,
+    "usable_correct": 0,
+    "clean_all_correct": 25,
+    "field_acc": 90.6,
+    "per_field": {
+      "name": 40,
+      "age": 40,
+      "city": 39,
+      "job": 26
+    },
+    "sec_per_output": 3.74,
+    "lm_calls_per_output": null,
+    "dead_ends": 0,
+    "backtracks": 0,
+    "gave_up": 0
+  },
+  "fc_schema": {
+    "n": 40,
+    "valid": 40,
+    "usable_correct": 40,
+    "clean_all_correct": 40,
+    "field_acc": 100.0,
+    "per_field": {
+      "name": 40,
+      "age": 40,
+      "city": 40,
+      "job": 40
+    },
+    "sec_per_output": 6.83,
+    "lm_calls_per_output": 12.6,
+    "dead_ends": 0,
+    "backtracks": 0,
+    "gave_up": 0
+  },
+  "bt_grounded": {
+    "n": 40,
+    "valid": 40,
+    "usable_correct": 40,
+    "clean_all_correct": 40,
+    "field_acc": 100.0,
+    "per_field": {
+      "name": 40,
+      "age": 40,
+      "city": 40,
+      "job": 40
+    },
+    "sec_per_output": 6.87,
+    "lm_calls_per_output": 12.6,
+    "dead_ends": 0,
+    "backtracks": 0,
+    "gave_up": 0
+  },
+  "fc_grounded": {
+    "n": 40,
+    "valid": 40,
+    "usable_correct": 40,
+    "clean_all_correct": 40,
+    "field_acc": 100.0,
+    "per_field": {
+      "name": 40,
+      "age": 40,
+      "city": 40,
+      "job": 40
+    },
+    "sec_per_output": 6.73,
+    "lm_calls_per_output": 12.6,
+    "dead_ends": 0,
+    "backtracks": 0,
+    "gave_up": 0
+  },
+  "beam_grounded": {
+    "n": 40,
+    "valid": 40,
+    "usable_correct": 40,
+    "clean_all_correct": 40,
+    "field_acc": 100.0,
+    "per_field": {
+      "name": 40,
+      "age": 40,
+      "city": 40,
+      "job": 40
+    },
+    "sec_per_output": 16.2,
+    "lm_calls_per_output": 28.9,
+    "dead_ends": 0,
+    "backtracks": 0,
+    "gave_up": 0
+  }
+}

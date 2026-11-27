@@ -12,6 +12,16 @@ TEMPLATES = [
     "{city}-based {job} {name} celebrated turning {age} last week.",
 ]
 
+# Harder split: each sentence adds a distractor of the kind the report saw fail
+# (an extra city, a second person with an age and a job, words next to the job).
+HARD_TEMPLATES = [
+    "Our newest hire, {name}, is a {job} from {city} who turned {age} in May.",
+    "{name} moved from Salem to {city} three years ago; at {age}, their job is {job}.",
+    "Born in Salem, {name} ({age}) now lives in {city}, where they work as a {job}.",
+    "{name}, {age}, is a {job} in {city}; their brother, 19, is a farmer in Salem.",
+    "Ask for {name} at the {city} office: the {job} who turned {age} last spring.",
+]
+
 FIRST = ["Zara", "Emily", "Omar", "Priya", "Lucas", "Hana", "Diego", "Amara", "Noah", "Mei",
          "Ivan", "Sofia", "Kwame", "Lena", "Arjun", "Chloe", "Mateo", "Yuki", "Fatima", "Ben"]
 LAST = ["Weber", "Silva", "Haddad", "Sharma", "Moreau", "Kim", "Lopez", "Okafor", "Brown",
@@ -22,7 +32,8 @@ JOBS = ["mechanic", "librarian", "nurse", "teacher", "plumber", "chef", "pilot",
         "architect", "electrician", "pharmacist", "carpenter"]
 
 
-def make_dataset(n=40, seed=442):
+def make_dataset(n=40, seed=442, split="easy"):
+    templates = HARD_TEMPLATES if split == "hard" else TEMPLATES
     rng = random.Random(seed)
     items = []
     for i in range(n):
@@ -32,7 +43,7 @@ def make_dataset(n=40, seed=442):
             "city": rng.choice(CITIES),
             "job": rng.choice(JOBS),
         }
-        template = TEMPLATES[i % len(TEMPLATES)]
-        items.append({"id": i, "template": i % len(TEMPLATES),
+        template = templates[i % len(templates)]
+        items.append({"id": i, "template": i % len(templates), "split": split,
                       "sentence": template.format(**gt), "gold": gt})
     return items

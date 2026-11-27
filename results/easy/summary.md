@@ -10,7 +10,7 @@ Model: Qwen/Qwen2.5-0.5B-Instruct, greedy, 40 items, split=easy, CPU.
 |   age correct | 40/40 | 38/40 | 40/40 | 40/40 | 40/40 | 40/40 |
 |   city correct | 39/40 | 22/40 | 40/40 | 40/40 | 40/40 | 40/40 |
 |   job correct | 26/40 | 35/40 | 40/40 | 40/40 | 40/40 | 40/40 |
-| LM forward passes per output | n/a (free generation) | n/a (free generation) | 12.6 | 12.6 | 12.6 | 28.9 |
+| LM forward passes per output | n/a (not counted) | n/a (not counted) | 12.6 | 12.6 | 12.6 | 28.9 |
 | Dead ends hit | 0 | 0 | 0 | 0 | 0 | 0 |
 | Backtracks | 0 | 0 | 0 | 0 | 0 | 0 |
 | Seconds per output (CPU) | 3.74 | 16.83 | 6.83 | 6.87 | 6.73 | 16.2 |

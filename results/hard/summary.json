@@ -1,0 +1,110 @@
+{
+  "soft": {
+    "n": 40,
+    "valid": 0,
+    "usable_correct": 0,
+    "clean_all_correct": 37,
+    "field_acc": 98.1,
+    "per_field": {
+      "name": 40,
+      "age": 39,
+      "city": 40,
+      "job": 38
+    },
+    "sec_per_output": 4.21,
+    "lm_calls_per_output": null,
+    "dead_ends": 0,
+    "backtracks": 0,
+    "gave_up": 0
+  },
+  "outlines": {
+    "n": 40,
+    "valid": 40,
+    "usable_correct": 30,
+    "clean_all_correct": 30,
+    "field_acc": 83.8,
+    "per_field": {
+      "name": 32,
+      "age": 39,
+      "city": 30,
+      "job": 33
+    },
+    "sec_per_output": 16.93,
+    "lm_calls_per_output": null,
+    "dead_ends": 0,
+    "backtracks": 0,
+    "gave_up": 0
+  },
+  "fc_schema": {
+    "n": 40,
+    "valid": 40,
+    "usable_correct": 40,
+    "clean_all_correct": 40,
+    "field_acc": 100.0,
+    "per_field": {
+      "name": 40,
+      "age": 40,
+      "city": 40,
+      "job": 40
+    },
+    "sec_per_output": 6.92,
+    "lm_calls_per_output": 12.6,
+    "dead_ends": 0,
+    "backtracks": 0,
+    "gave_up": 0
+  },
+  "bt_grounded": {
+    "n": 40,
+    "valid": 40,
+    "usable_correct": 40,
+    "clean_all_correct": 40,
+    "field_acc": 100.0,
+    "per_field": {
+      "name": 40,
+      "age": 40,
+      "city": 40,
+      "job": 40
+    },
+    "sec_per_output": 11.34,
+    "lm_calls_per_output": 12.6,
+    "dead_ends": 0,
+    "backtracks": 0,
+    "gave_up": 0
+  },
+  "fc_grounded": {
+    "n": 40,
+    "valid": 40,
+    "usable_correct": 40,
+    "clean_all_correct": 40,
+    "field_acc": 100.0,
+    "per_field": {
+      "name": 40,
+      "age": 40,
+      "city": 40,
+      "job": 40
+    },
+    "sec_per_output": 7.98,
+    "lm_calls_per_output": 12.6,
+    "dead_ends": 0,
+    "backtracks": 0,
+    "gave_up": 0
+  },
+  "beam_grounded": {
+    "n": 40,
+    "valid": 40,
+    "usable_correct": 40,
+    "clean_all_correct": 40,
+    "field_acc": 100.0,
+    "per_field": {
+      "name": 40,
+      "age": 40,
+      "city": 40,
+      "job": 40
+    },
+    "sec_per_output": 20.63,
+    "lm_calls_per_output": 29.4,
+    "dead_ends": 0,
+    "backtracks": 0,
+    "gave_up": 0
+  }
+}

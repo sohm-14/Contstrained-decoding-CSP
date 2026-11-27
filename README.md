@@ -25,9 +25,10 @@ search and stronger consistency, the same tools classical CSP solvers use.*
 **This repo tests that hypothesis.** It is the start of a longer study; see
 [Status and next steps](#status-and-next-steps).
 
-**First finding (Nov 2026):** on the same model, prompt, schema and greedy decoding, the
-report's "valid but wrong" outputs were almost all **empty strings**, and they came from *how the
-mask was built*, not from the constraint idea. A decoder that forces the JSON keys and lets the
+**First finding (Nov 2026):** in a rerun of the report's setup, Outlines' "valid but wrong"
+fields were almost all **empty strings** (53 of 57). With the same model, prompt, schema and
+greedy decoding, they came from *how the mask was laid over the tokens*, not from the
+constraint idea. A decoder that forces the JSON keys and lets the
 model choose only the values got 40/40 records fully correct on both test sets; Outlines got
 22/40 and 30/40.
 
@@ -132,7 +133,15 @@ This is one item. Next step 1 runs the probe on every empty output.
 
 ### 2. With a clean layout, stronger constraints and search had nothing left to fix
 
-GROUNDED_TABLE
+| Method | easy: all 4 right | hard: all 4 right | LM passes / record (easy, hard) | dead ends | backtracks | sec / record (easy, hard) |
+|---|---|---|---|---|---|---|
+| Schema mask, forced keys | 40/40 | 40/40 | 12.6, 12.6 | 0 | 0 | 6.83, 6.92 |
+| Grounded, backtracking | 40/40 | 40/40 | 12.6, 12.6 | 0 | 0 | 6.87, 11.34 |
+| Grounded, forward checking | 40/40 | 40/40 | 12.6, 12.6 | 0 | 0 | 6.73, 7.98 |
+| Grounded, forward checking + beam | 40/40 | 40/40 | 28.9, 29.4 | 0 | 0 | 16.2, 20.63 |
+
+Seconds on the hard split are inflated: other jobs shared the 2 CPU cores during that run.
+Compare cost by LM forward passes.
 
 - Grounding, backtracking, forward checking and beam search all score 40/40 on both splits.
 - **No dead ends.** Under the forced layout the model never wrote an ungrounded value, so
@@ -141,8 +150,8 @@ GROUNDED_TABLE
   ([`tests/test_csp_decoding.py`](tests/test_csp_decoding.py)): with a scripted model, backtracking
   hits a dead end, backtracks once and spends an extra model call; forward checking prunes the
   dead prefix and never enters it.
-- **Beam search costs about 2.3x the model calls** (BEAM_CALLS forward passes per record against
-  FC_CALLS) and changed no output here.
+- **Beam search costs about 2.3x the model calls** (28.9 forward passes per record against
+  12.6 on easy) and changed no output here.
 
 ### What this means for the report's two questions
 
@@ -199,11 +208,11 @@ pip install -r requirements.txt   # Linux without a GPU: add --extra-index-url h
 python -m pytest -q          # model-free tests of the CSP behaviour (1 s)
 python run_experiment.py                 # all methods, easy split (about 40 min on 2 CPU cores)
 python run_experiment.py --split hard    # distractor split
-python run_experiment.py --n 5 --methods fc_schema outlines   # quick check (about 2 min)
+python run_experiment.py --n 5 --methods fc_schema outlines --out results/check   # quick check (about 3 min)
 python run_experiment.py --summarize-only --split hard        # rebuild tables from raw.jsonl
 ```
 
-The first run downloads the model (about 1 GB) from Hugging Face. A run resumes where it stopped.
+The first run downloads the model (about 1 GB) from Hugging Face. A run resumes where it stopped, so the committed `results/` are skipped; pass `--out` to a new folder for a fresh run.
 Outputs go to `results/<split>/`: `raw.jsonl` (every output with its score), `summary.json`, `summary.md`.
 Peak memory is about 3 GB; run one experiment at a time on an 8 GB machine.
 

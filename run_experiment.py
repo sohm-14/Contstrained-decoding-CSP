@@ -61,7 +61,7 @@ def table(summary):
             ("Field-level accuracy", lambda m: f"{summary[m]['field_acc']}%")]
     rows += [(f"  {f} correct", (lambda f: lambda m: f"{summary[m]['per_field'][f]}/{summary[m]['n']}")(f))
              for f in FIELDS]
-    rows += [("LM forward passes per output", lambda m: str(summary[m]["lm_calls_per_output"] or "n/a (free generation)")),
+    rows += [("LM forward passes per output", lambda m: str(summary[m]["lm_calls_per_output"] or "n/a (not counted)")),
              ("Dead ends hit", lambda m: str(summary[m]["dead_ends"])),
              ("Backtracks", lambda m: str(summary[m]["backtracks"])),
              ("Seconds per output (CPU)", lambda m: str(summary[m]["sec_per_output"]))]

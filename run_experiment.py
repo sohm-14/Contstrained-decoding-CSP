@@ -14,10 +14,12 @@ from cdcsp.decoders import run
 from cdcsp.lm import HFLM
 from cdcsp.scoring import PROMPT, score
 
-METHODS = ["soft", "outlines", "fc_schema", "bt_grounded", "fc_grounded", "beam_grounded"]
+METHODS = ["soft", "soft_norp", "outlines", "outlines_norp", "fc_schema", "bt_grounded", "fc_grounded", "beam_grounded"]
 LABELS = {
-    "soft": "Prompt only (soft)",
-    "outlines": "Outlines schema mask (report's hard)",
+    "soft": "Prompt only, default rep. penalty 1.1",
+    "soft_norp": "Prompt only, no rep. penalty",
+    "outlines": "Outlines, default rep. penalty 1.1 (report's setup)",
+    "outlines_norp": "Outlines, no rep. penalty",
     "fc_schema": "Schema mask, forced keys (this repo)",
     "bt_grounded": "Grounded, backtracking (no lookahead)",
     "fc_grounded": "Grounded, forward checking",

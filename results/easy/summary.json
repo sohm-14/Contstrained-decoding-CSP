@@ -17,6 +17,24 @@
     "backtracks": 0,
     "gave_up": 0
   },
+  "soft_norp": {
+    "n": 40,
+    "valid": 0,
+    "usable_correct": 0,
+    "clean_all_correct": 39,
+    "field_acc": 99.4,
+    "per_field": {
+      "name": 40,
+      "age": 40,
+      "city": 40,
+      "job": 39
+    },
+    "sec_per_output": 3.93,
+    "lm_calls_per_output": null,
+    "dead_ends": 0,
+    "backtracks": 0,
+    "gave_up": 0
+  },
   "outlines": {
     "n": 40,
     "valid": 40,
@@ -30,6 +48,24 @@
       "job": 35
     },
     "sec_per_output": 16.83,
+    "lm_calls_per_output": null,
+    "dead_ends": 0,
+    "backtracks": 0,
+    "gave_up": 0
+  },
+  "outlines_norp": {
+    "n": 40,
+    "valid": 40,
+    "usable_correct": 40,
+    "clean_all_correct": 40,
+    "field_acc": 100.0,
+    "per_field": {
+      "name": 40,
+      "age": 40,
+      "city": 40,
+      "job": 40
+    },
+    "sec_per_output": 3.12,
     "lm_calls_per_output": null,
     "dead_ends": 0,
     "backtracks": 0,

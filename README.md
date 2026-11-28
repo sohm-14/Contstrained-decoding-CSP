@@ -25,12 +25,18 @@ search and stronger consistency, the same tools classical CSP solvers use.*
 **This repo tests that hypothesis.** It is the start of a longer study; see
 [Status and next steps](#status-and-next-steps).
 
-**First finding (Nov 2026):** in a rerun of the report's setup, Outlines' "valid but wrong"
-fields were almost all **empty strings** (53 of 57). With the same model, prompt, schema and
-greedy decoding, they came from *how the mask was laid over the tokens*, not from the
-constraint idea. A decoder that forces the JSON keys and lets the
-model choose only the values got 40/40 records fully correct on both test sets; Outlines got
-22/40 and 30/40.
+**Main finding so far (corrected Nov 27, 2026):** in a rerun of the report's setup, Outlines'
+"valid but wrong" fields were almost all **empty strings** (53 of 57). They were caused by a
+**hidden decoding default, not by constrained decoding**. Qwen2.5-Instruct ships with
+`repetition_penalty: 1.1`, and Hugging Face applies it even to greedy decoding. JSON repeats
+the token ` "` by design, so the penalty pushes the model toward the empty-string token
+` "",`. With the penalty off, the same Outlines setup got **40/40** records fully correct on
+both test sets (22/40 and 30/40 with it on).
+
+> Correction: on Nov 26 this README said the empty strings came from token misalignment in
+> the mask. Session 1 tested that and found it wrong: the mask allowed the model's preferred
+> token, and the repetition penalty pushed it down. Details in
+> [`sessions/session-1.md`](sessions/session-1.md).
 
 ## Question
 
@@ -90,48 +96,44 @@ All runs: Qwen2.5-0.5B-Instruct, greedy, 40 items per split, 2 CPU cores. Full t
 [`results/easy/summary.md`](results/easy/summary.md), [`results/hard/summary.md`](results/hard/summary.md).
 Every output with its score is in `raw.jsonl` next to each summary.
 
-### 1. The report's gap reproduces, and it comes from how the mask is built
+### 1. The report's gap reproduces, and a hidden repetition penalty causes it
 
-| | easy: all 4 fields right | easy: field accuracy | hard: all 4 fields right | hard: field accuracy |
+"All 4 fields right" is counted after cleanup (code fences removed). Rep. penalty = the
+model's default `repetition_penalty` of 1.1, which Hugging Face applies even with greedy decoding.
+
+| | easy: all 4 right | easy: field acc. | hard: all 4 right | hard: field acc. |
 |---|---|---|---|---|
-| Prompt only (soft), after cleanup | 25/40 | 90.6% | 37/40 | 98.1% |
-| Outlines schema mask (report's hard) | 22/40 | 80.6% | 30/40 | 83.8% |
-| Schema mask, forced keys (this repo) | **40/40** | **100%** | **40/40** | **100%** |
+| Prompt only, rep. penalty 1.1 (default) | 25/40 | 90.6% | 37/40 | 98.1% |
+| Prompt only, no rep. penalty | 39/40 | 99.4% | 40/40 | 100% |
+| Outlines, rep. penalty 1.1 (default, the report's setup) | 22/40 | 80.6% | 30/40 | 83.8% |
+| Outlines, no rep. penalty | **40/40** | **100%** | **40/40** | **100%** |
+| My decoder, schema mask with forced keys (raw scores, no penalty) | **40/40** | **100%** | **40/40** | **100%** |
 
-- **Valid output:** both masks 40/40 on both splits. Prompt only: 0/40, because all 80 soft
-  outputs were wrapped in a Markdown code fence (the same pattern as the report). On the easy
-  split, 14 soft outputs also left out `job`.
-- **Outlines reproduces the report's failure.** 55% fully correct on easy, against 40% in the
-  report, with the same error type. Of its 31 wrong fields on easy, **28 are empty strings**
-  (`"city": ""` 18 times). On hard, 25 of 26 wrong fields are empty strings.
-- **Same schema, same model, same prompt, no empty strings.** When the keys and punctuation are
-  forced and the model only chooses value tokens, every field is right.
-- On the hard split, Outlines (30/40) is *worse* than the prompt alone after cleanup (37/40).
-  A hard constraint guaranteed validity and still cost accuracy.
+- **Valid output:** every masked method 40/40 on both splits. Prompt only: 0/40 in all 4
+  prompt-only runs, because every output was wrapped in a Markdown code fence (as in the report).
+- **With the default penalty, Outlines reproduces the report's failure:** 55% fully correct on
+  easy (the report had 40%), with the same error type. 53 of its 57 wrong fields are empty strings.
+- **With the penalty off, the failure goes away** for Outlines and almost goes away for the
+  prompt alone. The constraint was never the problem.
+- **The penalty hurts constrained output more than free text.** With the penalty on, Outlines
+  (30/40 on hard) did worse than the prompt alone (37/40). A schema forces the model to repeat
+  structural tokens (` "`, `":`, `, "`), and a repetition penalty punishes exactly those tokens.
+- **The one error left without the penalty** is the report's own example: prompt-only wrote
+  `"job": "newest mechanic"` for *"Our newest mechanic is Omar Dubois..."*. Every masked method
+  got that record right.
 
-**Why the empty strings? (first look, item 0)** [`probe_outlines_tokens.py`](probe_outlines_tokens.py)
-prints the tokens Outlines chose next to the model's own top choices. For
-*"Our newest pilot is Sofia Patel from Dallas, who just turned 60."*:
+**How we found it** ([`probe_empties.py`](probe_empties.py), session 1). The probe reruns every
+Outlines record that has an empty field and logs, at each value start, the token Outlines chose
+next to the model's top tokens. On raw scores, the model's top token after `"name":` was
+usually ` "` (open a string), but Outlines chose ` "",` (open, close, comma: an empty value in
+one token). Next we fed the same prefix to the Outlines mask by hand: the mask **allowed** ` "`,
+and it was the top legal token. So something else in `generate` changed the scores. That was
+the repetition penalty: ` "` occurs many times in the prompt and the JSON, so its score is cut,
+and ` "",` wins. Over all 53 empty fields, the penalty flipped the top token in 31. In 19 of
+the other 22, an earlier field in the same record was already empty: one forced empty value
+made the model expect more.
 
-| Value position | Model's top token (log-prob) | Outlines chose |
-|---|---|---|
-| after `{"name":` | ` "` (-0.19, p = 0.83) | ` "",` |
-| after `"city":` | ` "",` (-0.28) | ` "",` |
-| after `"job":` | ` "` (-0.30) | ` ""` |
-
-- ` "",` is **one token** that opens a string, closes it, and writes the next comma. It assigns a
-  CSP variable *and* moves past it in one step, the mismatch between tokens and variables that
-  Bonlarron et al. (2025) describe. The schema allows `""`, so the mask accepts it.
-- Greedy decoding takes the best **legal** token. So at `name` and `job` the model's top
-  token ` "` (open a string, then write the value) must have been masked. Why the automaton
-  removed it there, while it allowed the same token in front of the key `"age"`, is open.
-- **Errors cascade.** At `city`, after one empty value was already in the record, the model
-  itself preferred the empty token. One bad early assignment changed the model's later choices,
-  which is the greedy, no-backtracking problem from the report.
-
-This is one item. Next step 1 runs the probe on every empty output.
-
-### 2. With a clean layout, stronger constraints and search had nothing left to fix
+### 2. Without the penalty, stronger constraints and search had nothing left to fix
 
 | Method | easy: all 4 right | hard: all 4 right | LM passes / record (easy, hard) | dead ends | backtracks | sec / record (easy, hard) |
 |---|---|---|---|---|---|---|
@@ -144,6 +146,7 @@ Seconds on the hard split are inflated: other jobs shared the 2 CPU cores during
 Compare cost by LM forward passes.
 
 - Grounding, backtracking, forward checking and beam search all score 40/40 on both splits.
+  (These run on raw scores, so the penalty never applied to them.)
 - **No dead ends.** Under the forced layout the model never wrote an ungrounded value, so
   backtracking never had to undo anything and behaved exactly like forward checking.
   The difference between them shows only in the unit test
@@ -155,13 +158,16 @@ Compare cost by LM forward passes.
 
 ### What this means for the report's two questions
 
-1. *Do hard constraints give better results?* It depends less on "hard vs soft" than on **how
-   the constraint is laid out over tokens**. The same JSON schema gave 55% or 100% fully correct
-   records depending on the decoder.
-2. *Best valid output, or merely a valid one?* With Outlines, often merely valid: the schema
-   admitted `""`, and greedy decoding took it. With the forced layout the greedy valid output was
-   also the correct one on these inputs, so this study has not yet found a case where search
-   (beam) beats greedy on a real model. Finding that case is next step 2.
+1. *Do hard constraints give better results?* On these inputs, yes, but only once a hidden
+   default is turned off. With the default repetition penalty, Outlines was worse than the
+   prompt alone. A decoding setting that is harmless for free text can break structured output.
+2. *Best valid output, or merely a valid one?* The report's "valid but wrong" outputs, as far as
+   this rerun can tell, were a side effect of the penalty, not a sign that greedy masking picks a
+   poor valid output. On these simple inputs, greedy masking found the correct output every
+   time. A real test of question 2 needs inputs where greedy fails (session 2).
+
+**Practical lesson:** state every decoding setting. "Greedy" in Hugging Face is not the same as
+"argmax of the raw scores" when the model's `generation_config.json` sets a repetition penalty.
 
 ## Limitations
 
@@ -169,10 +175,12 @@ Compare cost by LM forward passes.
   It shows the mechanism; it is not a benchmark.
 - New data. The report's original 40 Colab sentences were not saved, so this repo regenerates
   a set with the same design. Numbers are close in spirit to the report, not identical.
-- Ceiling effect. Every method from `fc_schema` onward scored 100%, so these inputs cannot rank
-  those methods against each other. They only show that the forced layout removes the
-  Outlines failure.
-- The empty-string mechanism is checked on one item so far (next step 1 covers all of them).
+- Ceiling effect. Every method without the penalty scored (almost) 100%, so these inputs cannot
+  rank those methods against each other.
+- We cannot check the report's original run, so "the report's empty strings came from the same
+  penalty" is likely but not proven. Outlines calls Hugging Face `generate`, which reads the
+  model's `generation_config.json`, so the report's run very probably had it.
+- One model. Other models ship other defaults (or none), so the size of this effect will vary.
 - My decoder re-tokenizes the text at each step and forces the JSON punctuation. Outlines
   works on a compiled automaton over tokens. Validity and the greedy choice are the same
   idea, but speed numbers are not comparable to optimized engines (Geng et al., 2025).
@@ -187,10 +195,9 @@ Started Nov 26, 2026. Done so far: decoders, tests, the Outlines baseline, and t
 results on 2 splits. **Session 1 (step 1 below) is in progress:** plan and status in
 [`sessions/session-1.md`](sessions/session-1.md). Planned next:
 
-1. **Find the empty-string cause.** Run the probe on every empty Outlines output. Check that each
-   one comes from a token such as ` "",` that spans more than one CSP variable, and find out
-   why ` "` is masked at a value start. Then test a fix inside the mask (require a non-empty
-   string, or forbid a value and its closing quote in one token) against the forced layout.
+1. **Find the empty-string cause.** *Done in session 1:* the default repetition penalty.
+   Left to do: the corrected probe numbers for all 53 fields, and penalty values between
+   1.0 and 1.3 to show how fast accuracy falls.
 2. **Make "valid but not best" happen under the forced layout.** Harder inputs (two people in a
    sentence, titles such as "Dr.", ages in words, longer paragraphs) and larger models (1.5B, 3B),
    so that greedy commits to a wrong first token. That is where beam search and lookahead
@@ -213,6 +220,8 @@ python run_experiment.py --n 5 --methods fc_schema outlines --out results/check 
 python run_experiment.py --summarize-only --split hard        # rebuild tables from raw.jsonl
 ```
 
+Prompt-only and Outlines runs come in two forms: `soft` / `outlines` keep the model's default
+repetition penalty (1.1); `soft_norp` / `outlines_norp` turn it off (1.0).
 The first run downloads the model (about 1 GB) from Hugging Face. A run resumes where it stopped, so the committed `results/` are skipped; pass `--out` to a new folder for a fresh run.
 Outputs go to `results/<split>/`: `raw.jsonl` (every output with its score), `summary.json`, `summary.md`.
 Peak memory is about 3 GB; run one experiment at a time on an 8 GB machine.

@@ -1,9 +1,14 @@
 """Session 1, step 1: probe every Outlines output that has an empty field.
 
-For each such record, rerun Outlines (greedy, deterministic) and record at each value
-position: the token Outlines chose, and the model's own top tokens on the *exact same*
-token prefix. If the chosen token is not the model's top token, the mask removed the top
-token (greedy always takes the best legal token).
+For each such record, rerun Outlines (greedy, deterministic, with the model's default
+repetition penalty of 1.1, as in the main run) and record at each value position:
+
+* the token Outlines chose,
+* the model's top tokens from the raw scores, and
+* the model's top tokens after the repetition penalty (what `generate` really used).
+
+Finding (Nov 27): the mask allows ` "` at a value start. The repetition penalty, not the
+mask, pushes ` "` below the empty-string token ` "",`. See sessions/session-1.md.
 
     python probe_empties.py --split easy
     python probe_empties.py --split hard --limit 3    # quick check
@@ -18,6 +23,7 @@ from collections import Counter
 import outlines
 import torch
 from pydantic import BaseModel
+from transformers import RepetitionPenaltyLogitsProcessor
 
 from cdcsp.data import FIELDS, make_dataset
 from cdcsp.lm import HFLM
@@ -46,13 +52,19 @@ def probe(lm, om, sentence, topn=4):
     field_order = iter(FIELDS)
     for k, tok in enumerate(toks):
         if text.endswith('":'):  # a value starts at this token
-            logits = lm.model(torch.tensor([ids[0].tolist() + seq[:k]])).logits[0, -1]
-            lp = torch.log_softmax(logits.float(), -1)
-            v, i = torch.topk(lp, topn)
-            top = [(lm.tok.decode([j]), round(x, 2)) for j, x in zip(i.tolist(), v.tolist())]
-            chosen_lp = round(lp[seq[k]].item(), 2)
-            steps.append({"field": next(field_order, "?"), "chosen": tok, "chosen_logprob": chosen_lp,
-                          "model_top": top, "top_masked": top[0][0] != tok})
+            ctx = torch.tensor([ids[0].tolist() + seq[:k]])
+            logits = lm.model(ctx).logits[:, -1].float()
+            pen = RepetitionPenaltyLogitsProcessor(1.1)(ctx, logits.clone())
+
+            def top_of(x):
+                lp = torch.log_softmax(x[0], -1)
+                v, i = torch.topk(lp, topn)
+                return [(lm.tok.decode([j]), round(y, 2)) for j, y in zip(i.tolist(), v.tolist())]
+            raw, after = top_of(logits), top_of(pen)
+            steps.append({"field": next(field_order, "?"), "chosen": tok,
+                          "raw_top": raw, "penalized_top": after,
+                          "raw_top_is_chosen": raw[0][0] == tok,
+                          "penalty_flipped": raw[0][0] != tok and after[0][0] == tok})
         text += tok
     return {"tokens": toks, "text": text, "value_starts": steps}
 
@@ -82,15 +94,17 @@ def main():
             fh.write(json.dumps(p) + "\n")
             fh.flush()
             print(f"#{r['id']:02d} " + " | ".join(
-                f"{s['field']}: chose {s['chosen']!r} (top {s['model_top'][0][0]!r})"
+                f"{s['field']}: chose {s['chosen']!r} (raw top {s['raw_top'][0][0]!r}, "
+                f"after penalty {s['penalized_top'][0][0]!r})"
                 for s in p["value_starts"]), flush=True)
     # summary
     empties = [s for p in results for s in p["value_starts"] if s["empty"]]
     print(f"\n{len(results)} records, {len(empties)} empty fields")
     print("token that made the field empty:", Counter(s["chosen"] for s in empties).most_common())
-    print("model's top token was masked:", sum(s["top_masked"] for s in empties), "of", len(empties))
-    print("model itself preferred the empty token:",
-          sum(not s["top_masked"] for s in empties), "of", len(empties))
+    print("raw scores already preferred the chosen token:",
+          sum(s["raw_top_is_chosen"] for s in empties), "of", len(empties))
+    print("repetition penalty flipped the top token to the chosen one:",
+          sum(s["penalty_flipped"] for s in empties), "of", len(empties))
     print("probe reproduced the original run:", sum(p["same_as_run"] for p in results), "of", len(results))
 
 

@@ -42,14 +42,17 @@ class HFLM:
             yield self.vocab[i], lp
 
     @torch.no_grad()
-    def generate_free(self, max_new_tokens=80):
+    def generate_free(self, max_new_tokens=80, repetition_penalty=None):
+        """repetition_penalty=None keeps the model's default (1.1 for Qwen2.5-Instruct,
+        applied by Hugging Face even with greedy decoding). 1.0 turns it off."""
         ids = self.tok(self.prompt, return_tensors="pt", add_special_tokens=False).input_ids
+        extra = {} if repetition_penalty is None else {"repetition_penalty": repetition_penalty}
         out = self.model.generate(ids, max_new_tokens=max_new_tokens, do_sample=False,
-                                  pad_token_id=self.tok.eos_token_id)
+                                  pad_token_id=self.tok.eos_token_id, **extra)
         return self.tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True)
 
 
-    def generate_outlines(self, max_new_tokens=80):
+    def generate_outlines(self, max_new_tokens=80, repetition_penalty=None):
         """The report's hard condition: Outlines compiles the JSON schema into an
         automaton and masks tokens, but the model writes keys and whitespace itself."""
         import outlines
@@ -63,7 +66,8 @@ class HFLM:
                 job: str
             om = outlines.from_transformers(self.model, self.tok)
             self._outlines = outlines.Generator(om, Person)
-        return self._outlines(self.prompt, max_new_tokens=max_new_tokens, do_sample=False)
+        extra = {} if repetition_penalty is None else {"repetition_penalty": repetition_penalty}
+        return self._outlines(self.prompt, max_new_tokens=max_new_tokens, do_sample=False, **extra)
 
 
 class FakeLM:
@@ -87,5 +91,5 @@ class FakeLM:
         for k, t in enumerate(pref):
             yield t, -0.1 * (k + 1)
 
-    def generate_free(self, max_new_tokens=80):
+    def generate_free(self, max_new_tokens=80, repetition_penalty=None):
         return self.free_output

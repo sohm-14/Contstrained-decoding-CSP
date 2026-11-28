@@ -184,7 +184,8 @@ Compare cost by LM forward passes.
 ## Status and next steps
 
 Started Nov 26, 2026. Done so far: decoders, tests, the Outlines baseline, and the first
-results on 2 splits. Planned next:
+results on 2 splits. **Session 1 (step 1 below) is in progress:** plan and status in
+[`sessions/session-1.md`](sessions/session-1.md). Planned next:
 
 1. **Find the empty-string cause.** Run the probe on every empty Outlines output. Check that each
    one comes from a token such as ` "",` that spans more than one CSP variable, and find out
@@ -226,6 +227,8 @@ cdcsp/lm.py           Hugging Face wrapper with a per-step cache, and a fake LM 
 cdcsp/scoring.py      the report's measures
 run_experiment.py     runs everything and writes results/
 probe_outlines_tokens.py  token-level view of one Outlines output
+probe_empties.py      session 1: token-level probe of every empty Outlines field
+sessions/             one plan-and-status file per working session
 tests/                dead-end, pruning and beam tests without a model
 report/               the original CMPSC 442 report (PDF)
 ```

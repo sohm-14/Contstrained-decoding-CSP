@@ -1,6 +1,7 @@
 # Session 1: why does Outlines write empty strings?
 
-Status: **started Nov 27, 2026. Main question answered the same day.** See the checklist at the end.
+Status: **closed Nov 30, 2026.** Main question answered Nov 27; the dose-response and the
+non-empty-string test done Nov 30. See the checklist at the end.
 
 ## Result in one paragraph
 
@@ -100,6 +101,45 @@ choice. Bridge tokens make the damage possible; the penalty triggers it.
 - The report's question 2 ("best or merely valid?") is still open. On these inputs, without the
   penalty, greedy masking was always right. Session 2 needs inputs where it is not.
 
+## Part 2 (Nov 30): how strong is the effect, and did the model know the answer?
+
+**Penalty sweep** (records with all 4 fields right, and empty fields):
+
+| Penalty | Outlines, easy | Outlines, hard | Prompt only, easy | Prompt only, hard |
+|---|---|---|---|---|
+| 1.0 (off) | 40/40 (0 empty) | 40/40 (0 empty) | 39/40 (0 empty) | 40/40 (0 empty) |
+| 1.05 | 38/40 (2 empty) | 38/40 (5 empty) | 32/40 (0 empty) | 40/40 (0 empty) |
+| 1.1 (model default) | 22/40 (28 empty) | 30/40 (25 empty) | 25/40 (1 empty) | 37/40 (0 empty) |
+| 1.2 | 7/40 (72 empty) | 10/40 (80 empty) | 0/40 (37 empty) | 14/40 (48 empty) |
+| 1.3 | 1/40 (111 empty) | 0/40 (110 empty) | 0/40 (77 empty) | 0/40 (102 empty) |
+
+- The effect grows steadily with the penalty. It also hits prompt-only output, so it is not
+  about Outlines.
+- At high penalty, ages go wrong too: the right digits are in the input, and the penalty
+  lowers them. Extraction is copying; a repetition penalty punishes copying.
+
+**Non-empty strings** (`min_length=1`, so `""` is not a legal value):
+
+| Outlines setting | easy: all 4 right | hard: all 4 right |
+|---|---|---|
+| default penalty 1.1, `""` allowed (the report's setup) | 22/40 (28 empty) | 30/40 (25 empty) |
+| default penalty 1.1, strings must be non-empty | 38/40 (0 empty) | 39/40 (0 empty) |
+| penalty off, strings must be non-empty | 40/40 (0 empty) | 40/40 (0 empty) |
+
+- With the penalty still on, forbidding `""` recovers almost every record. The model knew the
+  right values. The penalty only made the empty token score a little higher, and the empty
+  string was a legal value that should not have been in the domain.
+
+### What session 1 adds to the report
+
+- The report's "valid but wrong" outputs were, in this rerun, a side effect of a decoding
+  default, not a limit of constrained decoding.
+- One sentence for a methods section: *greedy decoding in Hugging Face applies the model's
+  `repetition_penalty` from `generation_config.json`; for extraction this must be set to 1.0,
+  because the task is to copy from the input.*
+- The report's question 2 ("best valid output, or merely a valid one?") is still open, and
+  is the subject of session 2.
+
 ## The plan (as written at the start of the session)
 
 | Step | What we do | What it tells us |
@@ -135,7 +175,6 @@ errors we *already* have.
 - [x] Cause found: default `repetition_penalty: 1.1`
 - [x] Rerun with penalty off on both splits (`outlines_norp`, `soft_norp`)
 - [x] README corrected
-- [ ] Dropped: fixes (a) `min_length=1` and (b) fixed whitespace. They target the wrong cause.
-      Fix (a) is still worth one run later, to see what values appear when `""` is illegal
-      but the penalty stays on.
-- [ ] Next: sweep the penalty (1.0, 1.05, 1.1, 1.2, 1.3) to show how fast accuracy falls
+- [x] Fix (a), `min_length=1`, run with the penalty on and off (Nov 30)
+- [ ] Dropped: fix (b), fixed whitespace. It targets the wrong cause.
+- [x] Penalty sweep 1.0, 1.05, 1.1, 1.2, 1.3 for Outlines and prompt only (Nov 30)

@@ -191,14 +191,36 @@ def constrained(lm, sentence, method):
     return text, stats
 
 
+def parse_free_method(method):
+    """Methods that go through Hugging Face `generate` (prompt only, or Outlines).
+
+    soft / outlines          model's default repetition penalty (1.1 for Qwen2.5-Instruct)
+    soft_norp / outlines_norp  penalty off (1.0)
+    soft@1.2 / outlines@1.2    penalty set to the given value
+    outlinesmin1[@x]         Outlines with non-empty strings (min_length=1)
+
+    Returns (base, repetition_penalty or None for the default, min_length) or None.
+    """
+    name, _, rp = method.partition("@")
+    if name.endswith("_norp"):
+        name, rp = name[:-5], "1.0"
+    if name not in ("soft", "outlines", "outlinesmin1"):
+        return None
+    base = "soft" if name == "soft" else "outlines"
+    return base, (float(rp) if rp else None), (1 if name == "outlinesmin1" else None)
+
+
 def run(lm, item, method, prompt):
     lm.set_prompt(prompt)
     t0 = time.time()
-    if method in ("soft", "outlines", "soft_norp", "outlines_norp"):
+    free = parse_free_method(method)
+    if free is not None:
+        base, rp, min_len = free
         stats = Stats()
-        fn = lm.generate_free if method.startswith("soft") else lm.generate_outlines
-        rp = 1.0 if method.endswith("_norp") else None   # None = model default (1.1)
-        out = fn(max_new_tokens=80, repetition_penalty=rp)
+        if base == "soft":
+            out = lm.generate_free(max_new_tokens=80, repetition_penalty=rp)
+        else:
+            out = lm.generate_outlines(max_new_tokens=80, repetition_penalty=rp, min_length=min_len)
         stats.lm_calls = None
     else:
         out, stats = constrained(lm, item["sentence"], method)

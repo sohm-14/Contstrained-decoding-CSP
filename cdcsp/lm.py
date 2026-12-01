@@ -52,22 +52,28 @@ class HFLM:
         return self.tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True)
 
 
-    def generate_outlines(self, max_new_tokens=80, repetition_penalty=None):
+    def generate_outlines(self, max_new_tokens=80, repetition_penalty=None, min_length=None):
         """The report's hard condition: Outlines compiles the JSON schema into an
-        automaton and masks tokens, but the model writes keys and whitespace itself."""
+        automaton and masks tokens, but the model writes keys and whitespace itself.
+        min_length=1 makes every string field non-empty (regex {1,} in place of *)."""
         import outlines
-        from pydantic import BaseModel
+        from pydantic import BaseModel, Field
 
         if not hasattr(self, "_outlines"):
+            self._outlines = {}
+            self._outlines_model = outlines.from_transformers(self.model, self.tok)
+        if min_length not in self._outlines:
+            s = Field(min_length=min_length) if min_length else Field()
+
             class Person(BaseModel):
-                name: str
+                name: str = s
                 age: int
-                city: str
-                job: str
-            om = outlines.from_transformers(self.model, self.tok)
-            self._outlines = outlines.Generator(om, Person)
+                city: str = s
+                job: str = s
+            self._outlines[min_length] = outlines.Generator(self._outlines_model, Person)
         extra = {} if repetition_penalty is None else {"repetition_penalty": repetition_penalty}
-        return self._outlines(self.prompt, max_new_tokens=max_new_tokens, do_sample=False, **extra)
+        return self._outlines[min_length](self.prompt, max_new_tokens=max_new_tokens,
+                                          do_sample=False, **extra)
 
 
 class FakeLM:

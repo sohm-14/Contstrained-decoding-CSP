@@ -133,6 +133,48 @@ and ` "",` wins. Over all 53 empty fields, the penalty flipped the top token in 
 the other 22, an earlier field in the same record was already empty: one forced empty value
 made the model expect more.
 
+### 1b. Dose-response: the stronger the penalty, the more empty fields
+
+Session 1, part 2 (Nov 30). Same 40 + 40 items, the penalty set by hand. Each cell: records
+with all 4 fields right (after cleanup), and the number of empty fields. Full table with
+the wrong values: [`results/penalty_sweep.md`](results/penalty_sweep.md).
+
+| Penalty | Outlines, easy | Outlines, hard | Prompt only, easy | Prompt only, hard |
+|---|---|---|---|---|
+| 1.0 (off) | 40/40 (0 empty) | 40/40 (0 empty) | 39/40 (0 empty) | 40/40 (0 empty) |
+| 1.05 | 38/40 (2 empty) | 38/40 (5 empty) | 32/40 (0 empty) | 40/40 (0 empty) |
+| 1.1 (model default) | 22/40 (28 empty) | 30/40 (25 empty) | 25/40 (1 empty) | 37/40 (0 empty) |
+| 1.2 | 7/40 (72 empty) | 10/40 (80 empty) | 0/40 (37 empty) | 14/40 (48 empty) |
+| 1.3 | 1/40 (111 empty) | 0/40 (110 empty) | 0/40 (77 empty) | 0/40 (102 empty) |
+
+- **Accuracy falls fast and steadily as the penalty rises.** Already at 1.05, a few fields
+  are empty. At 1.3, almost every string field is empty.
+- **It is not only Outlines.** Prompt-only output also fills with empty strings at 1.2 and
+  1.3, and it starts to leave out the last key (`job`). The penalty, not the mask, is the cause.
+- **Numbers break too.** At 1.2 and 1.3, ages go wrong (59 for 60; at 1.3 even
+  -1250896472). The digits of the right age are already in the sentence, so the penalty
+  lowers them. **Extraction means copying from the input, and a repetition penalty punishes
+  copying.** That is why it is so harmful for this task.
+
+### 1c. Forbid the empty string: the model knew the answer
+
+Outlines with `min_length=1` on every string field (regex `{1,}` in place of `*`), so `""` is
+illegal.
+
+| Outlines setting | easy: all 4 right | hard: all 4 right |
+|---|---|---|
+| default penalty 1.1, `""` allowed (the report's setup) | 22/40 (28 empty) | 30/40 (25 empty) |
+| default penalty 1.1, strings must be non-empty | 38/40 (0 empty) | 39/40 (0 empty) |
+| penalty off, strings must be non-empty | 40/40 (0 empty) | 40/40 (0 empty) |
+
+- With the default penalty still on, forbidding `""` brings Outlines from 22/40 to 38/40 on
+  easy. The model does not invent other wrong values. It writes the right ones.
+- The errors left over are the same few non-empty errors the original Outlines run made
+  (for example `"age": 59` for 60, and `"name": "Ben"` for "Ben Brown").
+- So in the CSP view: the empty string was a legal value that should not have been in the
+  domain. Removing it from the domain (a unary constraint) fixes most records, even with
+  the penalty on. The better fix is still to turn the penalty off.
+
 ### 2. Without the penalty, stronger constraints and search had nothing left to fix
 
 | Method | easy: all 4 right | hard: all 4 right | LM passes / record (easy, hard) | dead ends | backtracks | sec / record (easy, hard) |
@@ -195,9 +237,9 @@ Started Nov 26, 2026. Done so far: decoders, tests, the Outlines baseline, and t
 results on 2 splits. **Session 1 (step 1 below) is in progress:** plan and status in
 [`sessions/session-1.md`](sessions/session-1.md). Planned next:
 
-1. **Find the empty-string cause.** *Done in session 1:* the default repetition penalty.
-   Left to do: the corrected probe numbers for all 53 fields, and penalty values between
-   1.0 and 1.3 to show how fast accuracy falls.
+1. **Find the empty-string cause.** *Done in session 1:* the default repetition penalty
+   (probe over all 53 empty fields, a penalty sweep from 1.0 to 1.3, and a non-empty-string
+   test). See [`sessions/session-1.md`](sessions/session-1.md).
 2. **Make "valid but not best" happen under the forced layout.** Harder inputs (two people in a
    sentence, titles such as "Dr.", ages in words, longer paragraphs) and larger models (1.5B, 3B),
    so that greedy commits to a wrong first token. That is where beam search and lookahead
@@ -218,10 +260,13 @@ python run_experiment.py                 # all methods, easy split (about 40 min
 python run_experiment.py --split hard    # distractor split
 python run_experiment.py --n 5 --methods fc_schema outlines --out results/check   # quick check (about 3 min)
 python run_experiment.py --summarize-only --split hard        # rebuild tables from raw.jsonl
+python run_experiment.py --methods outlines@1.2 soft@1.2      # set the repetition penalty by hand
+python summarize_sweep.py                                     # penalty sweep table -> results/penalty_sweep.md
 ```
 
-Prompt-only and Outlines runs come in two forms: `soft` / `outlines` keep the model's default
-repetition penalty (1.1); `soft_norp` / `outlines_norp` turn it off (1.0).
+Prompt-only and Outlines methods: `soft` / `outlines` keep the model's default repetition
+penalty (1.1); `soft_norp` / `outlines_norp` turn it off (1.0); `soft@1.2` / `outlines@1.2`
+set it by hand; `outlinesmin1` makes every string non-empty.
 The first run downloads the model (about 1 GB) from Hugging Face. A run resumes where it stopped, so the committed `results/` are skipped; pass `--out` to a new folder for a fresh run.
 Outputs go to `results/<split>/`: `raw.jsonl` (every output with its score), `summary.json`, `summary.md`.
 Peak memory is about 3 GB; run one experiment at a time on an 8 GB machine.
@@ -237,6 +282,7 @@ cdcsp/scoring.py      the report's measures
 run_experiment.py     runs everything and writes results/
 probe_outlines_tokens.py  token-level view of one Outlines output
 probe_empties.py      session 1: token-level probe of every empty Outlines field
+summarize_sweep.py    session 1: repetition-penalty sweep table
 sessions/             one plan-and-status file per working session
 tests/                dead-end, pruning and beam tests without a model
 report/               the original CMPSC 442 report (PDF)

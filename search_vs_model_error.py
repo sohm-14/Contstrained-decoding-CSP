@@ -64,6 +64,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", default="stress")
     ap.add_argument("--method", default="fc_schema")
+    ap.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
+    ap.add_argument("--dtype", default="float32")
     ap.add_argument("--results", default=None, help="folder with raw.jsonl (default results/<split>)")
     a = ap.parse_args()
     folder = a.results or os.path.join("results", a.split)
@@ -73,7 +75,7 @@ def main():
         if r["method"] == a.method:
             rows[r["id"]] = r
     wrong = [r for r in rows.values() if not r["score"]["clean_all_correct"]]
-    lm = HFLM()
+    lm = HFLM(a.model, dtype=a.dtype)
     out = [classify(lm, r) for r in sorted(wrong, key=lambda r: r["id"])]
     path = os.path.join(folder, f"errors_{a.method}.jsonl")
     with open(path, "w") as fh:

@@ -7,12 +7,12 @@ TOP = 3000  # candidates kept per step; masked argmax only needs the first legal
 
 
 class HFLM:
-    def __init__(self, name="Qwen/Qwen2.5-0.5B-Instruct", threads=None):
+    def __init__(self, name="Qwen/Qwen2.5-0.5B-Instruct", threads=None, dtype="float32"):
         from transformers import AutoModelForCausalLM, AutoTokenizer
         if threads:
             torch.set_num_threads(threads)
         self.tok = AutoTokenizer.from_pretrained(name)
-        self.model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32).eval()
+        self.model = AutoModelForCausalLM.from_pretrained(name, dtype=getattr(torch, dtype)).eval()
         special = set(self.tok.all_special_ids) | set(self.tok.added_tokens_decoder.keys())
         self.vocab = [("" if i in special else self.tok.decode([i]))
                       for i in range(self.model.config.vocab_size)]

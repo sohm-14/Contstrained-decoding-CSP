@@ -1,6 +1,17 @@
 # Session 2: when greedy decoding picks a wrong valid output, can search fix it?
 
-Status: **started Dec 1, 2026.** See the checklist at the end.
+Status: **started Dec 1, 2026; first results the same day.** See the checklist at the end.
+
+## Result in one paragraph
+
+On the stress split, greedy decoding with a schema mask gets 18/40 records right (penalty off),
+at both 0.5B and 1.5B. **Almost every wrong record is a model error:** the model itself gives
+the wrong record a higher probability than the correct one (22 of 22 at 0.5B, 21 of 22 at
+1.5B). No search can fix a model error, and indeed beam search changed nothing at 0.5B. At
+1.5B there were **two search errors**, and beam search with grounding fixed **both** (18 to
+20/40). So the report's answer to question 2 is: masking gives the model's best valid output
+in almost all cases; search helps only in the few cases where the model prefers the correct
+answer, and there it works. Most errors need something other than search.
 
 ## Where we are
 
@@ -56,7 +67,93 @@ must make that item fail. This checks that our grounded methods behave as the CS
 
 A first check (16 items, schema mask with forced keys, penalty off): **9 of 16 records wrong.**
 
-## The plan
+## Results
+
+All runs: penalty off (raw scores for our decoders, `repetition_penalty=1.0` for Outlines and
+prompt only), greedy, 40 stress items. 1.5B ran in bfloat16 (float32 did not fit in 7 GB).
+
+### Accuracy (records with all 4 fields right, after cleanup)
+
+| Method | Qwen2.5-0.5B | Qwen2.5-1.5B |
+|---|---|---|
+| Prompt only | 17/40 | not run |
+| Outlines | 17/40 | not run |
+| Schema mask, forced keys (greedy) | 18/40 | 18/40 |
+| Grounded, backtracking | 18/40 | not run |
+| Grounded, forward checking (greedy) | 18/40 | 18/40 |
+| Grounded, forward checking + beam (width 4) | 18/40 | **20/40** |
+
+At 0.5B, beam search gave **exactly** the greedy output in all 40 records.
+
+### By trap (0.5B, schema mask; each template has 5 items)
+
+| Trap | Right |
+|---|---|
+| 0: an earlier age, a second city | 5/5 |
+| 1: a second person with age, job, city | 0/5 (1.5B: 3/5) |
+| 2: extra numbers | 5/5 |
+| 3: old city and old job written first | 0/5 |
+| 4: a second person named first | 0/5 |
+| 5: a street named like a city, an old job | 5/5 (1.5B: 3/5) |
+| 6: age must be computed (not in the sentence) | 0/5 |
+| 7: city in the name's usual place | 3/5 |
+
+Prompt only and Outlines fail the same traps. Grounding cannot help with these traps: the
+wrong values ("Salem", "31", "Jordan Miller") are real spans of the sentence.
+
+### Search errors vs model errors (`results/stress*/errors_*.jsonl`)
+
+| Model, method | Wrong records | Search errors | Model errors |
+|---|---|---|---|
+| 0.5B, schema mask greedy | 22 | 0 | 22 |
+| 1.5B, schema mask greedy | 22 | 1 (#05) | 21 |
+| 1.5B, grounded greedy | 22 | 2 (#05, #13) | 20 |
+
+The model errors are not close calls. At 0.5B the wrong record scores higher by 1.3 to 16
+log-probability units (median 6.6).
+
+### The one place search helped (1.5B, trap 5)
+
+*"Lena Mensah is 30, lives on Salem Street in Denver, and used to be a farmer but is now a plumber."*
+
+| Method | `job` | log P(record): gold vs output |
+|---|---|---|
+| Schema mask, greedy | "farmer, plumber" (made up, not in the sentence) | -9.59 vs -10.14: search error |
+| + grounding, greedy | "farmer but is now a plumber" (a real span) | -9.59 vs -11.04: search error |
+| + grounding + beam | **"plumber"** | correct |
+
+- Greedy took "farmer" as the first token and could not go back. Grounding kept the output
+  a real span, so it had to continue "...but is now a plumber". It was valid, but not the best.
+  This is the report's "valid but not best" case, seen exactly.
+- Beam search kept "plumber" as a second option and found that the full record scores higher.
+- Record #13 shows one more effect: with the schema alone it was a **model error** (the model
+  preferred the made-up "farmer, pilot"). Grounding removed that value from the domain. Inside
+  the smaller domain the correct value was the model's favorite, so the error became a
+  **search error**, and beam fixed it. **A stronger constraint can turn a model error into a
+  search error, which search can then fix.** That is the CSP idea of propagation plus search,
+  working together.
+
+### What this means for the report's question 2
+
+- *Best valid output, or merely a valid one?* For these models and traps, masking almost
+  always returns the model's best valid output. When that output is wrong, it is because the
+  model prefers the wrong answer (a model error), not because greedy missed a better one.
+- Search pays off only when the model ranks the correct answer first. Then it works (2 of 2 at
+  1.5B). Constraints such as grounding can make that happen more often.
+- The common traps (a second person, an old city written first, an age to compute) are model
+  errors. Fixes there must change what the model prefers: a bigger or better model, a prompt
+  that says which person, or a constraint that encodes the rule (for example "the current city").
+
+## Limitations of this session
+
+- 40 items, 8 templates, 2 small models, greedy. One search error case type (trap 5).
+- 1.5B in bfloat16: log-probabilities are a little less exact than in float32.
+- The search-error test scores each record with its standard tokenization, not the token path
+  the decoder took.
+- Trap 6 (age to compute) is a case where grounding *must* fail: the right age is not in the
+  sentence. The schema-only decoders failed it too, by copying the number from the sentence.
+
+## The plan (as written at the start of the session)
 
 | Step | What we do | What it tells us |
 |---|---|---|
@@ -80,8 +177,10 @@ A first check (16 items, schema mask with forced keys, penalty off): **9 of 16 r
 - [x] Session plan (this file)
 - [x] Stress split (`--split stress`), checked on 16 items
 - [x] `search_vs_model_error.py`: search error vs model error per wrong record
-- [ ] All methods on the stress split (40 items)
-- [ ] Search-vs-model-error table
-- [ ] Beam width test, if there are search errors
-- [ ] Bigger model, if most are model errors
-- [ ] README updated
+- [x] All methods on the stress split (40 items, 0.5B)
+- [x] Search-vs-model-error table (0.5B and 1.5B)
+- [x] Bigger model: Qwen2.5-1.5B, schema mask, grounded, grounded + beam
+- [x] README updated
+- [ ] Next: wider beam (8, 16) and whole-record beam (not per field), on the search-error cases
+- [ ] Next: a prompt or constraint for the common model errors (second person, current city)
+- [ ] Next: more items for trap 5, the one trap where search helped

@@ -77,6 +77,7 @@ def main():
     ap.add_argument("--n", type=int, default=40)
     ap.add_argument("--methods", nargs="+", default=METHODS)
     ap.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
+    ap.add_argument("--dtype", default="float32", help="float32, or bfloat16 to halve memory")
     ap.add_argument("--split", choices=["easy", "hard", "stress"], default="easy")
     ap.add_argument("--out", default=None, help="default: results/<split>")
     ap.add_argument("--summarize-only", action="store_true",
@@ -85,7 +86,7 @@ def main():
     a.out = a.out or os.path.join("results", a.split)
     os.makedirs(a.out, exist_ok=True)
     data = make_dataset(a.n, split=a.split)
-    lm = None if a.summarize_only else HFLM(a.model)
+    lm = None if a.summarize_only else HFLM(a.model, dtype=a.dtype)
     raw = os.path.join(a.out, "raw.jsonl")
     done = set()
     rows = []
@@ -114,7 +115,7 @@ def main():
     s = summarize(rows, [m for m in METHODS if any(r["method"] == m for r in rows)])
     json.dump(s, open(os.path.join(a.out, "summary.json"), "w"), indent=2)
     open(os.path.join(a.out, "summary.md"), "w").write(
-        f"Model: {a.model}, greedy, {a.n} items, split={a.split}, CPU.\n\n" + table(s) + "\n")
+        f"Model: {a.model} ({a.dtype}), greedy, {a.n} items, split={a.split}, CPU.\n\n" + table(s) + "\n")
     print(table(s))
 
 

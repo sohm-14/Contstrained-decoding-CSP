@@ -198,22 +198,49 @@ Compare cost by LM forward passes.
 - **Beam search costs about 2.3x the model calls** (28.9 forward passes per record against
   12.6 on easy) and changed no output here.
 
+### 3. Session 2: when greedy picks a wrong valid output, is it a search error or a model error?
+
+New `stress` split (40 items, 8 traps such as a second person in the sentence, an old city
+written first, or an age to compute). Penalty off everywhere. Details:
+[`sessions/session-2.md`](sessions/session-2.md).
+
+| Method | Qwen2.5-0.5B | Qwen2.5-1.5B |
+|---|---|---|
+| Prompt only / Outlines | 17/40 / 17/40 | not run |
+| Schema mask, greedy | 18/40 | 18/40 |
+| Grounded, greedy | 18/40 | 18/40 |
+| Grounded + beam search (width 4) | 18/40 | **20/40** |
+
+- A wrong record is a **search error** if the model scores the correct record higher than the
+  output (better search could find it), and a **model error** if not (Stahlberg & Byrne, 2019).
+  [`search_vs_model_error.py`](search_vs_model_error.py) tests every wrong record.
+- **Almost all errors are model errors:** 22 of 22 at 0.5B, 21 of 22 at 1.5B. At 0.5B, beam
+  search returned exactly the greedy output in all 40 records.
+- **Where search can help, it does.** At 1.5B, two records were search errors (with grounding),
+  and beam search fixed both. Example: for *"...used to be a farmer but is now a plumber"*, greedy
+  wrote "farmer, plumber"; grounded greedy wrote "farmer but is now a plumber" (valid, but it
+  could not undo the first token "farmer"); grounded beam wrote "plumber".
+- **A constraint can turn a model error into a search error.** One record was a model error with
+  the schema alone (the model preferred a made-up value). Grounding removed that value, the
+  correct one became the model's favorite, and beam search found it.
+
 ### What this means for the report's two questions
 
 1. *Do hard constraints give better results?* On these inputs, yes, but only once a hidden
    default is turned off. With the default repetition penalty, Outlines was worse than the
    prompt alone. A decoding setting that is harmless for free text can break structured output.
 2. *Best valid output, or merely a valid one?* The report's "valid but wrong" outputs, as far as
-   this rerun can tell, were a side effect of the penalty, not a sign that greedy masking picks a
-   poor valid output. On these simple inputs, greedy masking found the correct output every
-   time. A real test of question 2 needs inputs where greedy fails (session 2).
+   this rerun can tell, were a side effect of the penalty. On the stress split (session 2),
+   masking almost always returned the model's best valid output; its errors were the model's
+   errors. Search helped in the few cases where the model ranked the right answer first.
 
 **Practical lesson:** state every decoding setting. "Greedy" in Hugging Face is not the same as
 "argmax of the raw scores" when the model's `generation_config.json` sets a repetition penalty.
 
 ## Limitations
 
-- Small study: 40 synthetic sentences, one 0.5B model, greedy decoding, exact-match scoring.
+- Small study: 40 synthetic sentences per split, 0.5B (and 1.5B on the stress split), greedy
+  decoding, exact-match scoring.
   It shows the mechanism; it is not a benchmark.
 - New data. The report's original 40 Colab sentences were not saved, so this repo regenerates
   a set with the same design. Numbers are close in spirit to the report, not identical.
@@ -242,10 +269,9 @@ default repetition penalty; see [`sessions/session-1.md`](sessions/session-1.md)
 1. **Find the empty-string cause.** *Done in session 1:* the default repetition penalty
    (probe over all 53 empty fields, a penalty sweep from 1.0 to 1.3, and a non-empty-string
    test). See [`sessions/session-1.md`](sessions/session-1.md).
-2. **Make "valid but not best" happen under the forced layout.** Harder inputs (two people in a
-   sentence, titles such as "Dr.", ages in words, longer paragraphs) and larger models (1.5B, 3B),
-   so that greedy commits to a wrong first token. That is where beam search and lookahead
-   should show a gain, or fail to.
+2. **Make "valid but not best" happen under the forced layout.** *Started in session 2:* a
+   stress split, 0.5B and 1.5B, search errors vs model errors. Next: a wider and whole-record
+   beam, more items of the one trap where search helped, and fixes for the common model errors.
 3. **Distribution distortion.** Compare the model's unconstrained probability of each masked
    output with that of the gold value (Park et al., 2024).
 4. **Variable ordering.** Put a free-text "evidence" field before or after the answer fields and

@@ -227,6 +227,10 @@ written first, or an age to compute). Penalty off everywhere. Details:
   grounded beam all got 24/40. Beam search did not fix the one search error there and made two
   outputs longer ("used to be a dentist but is now a pilot"). The 2-record gain above did not
   hold on more items.
+- **A prompt fixes what search could not, at 1.5B.** A prompt that says to extract the main
+  person's *current* age, city and job (`--prompt main`) raised 1.5B from 18 to 22/40 on the
+  stress split and from 24 to 40/40 on the trap5 split. At 0.5B it lowered stress from 18 to
+  16/40. Caveat: the prompt was written after seeing the errors, so a fresh test set is needed.
 - **A constraint can turn a model error into a search error.** One record was a model error with
   the schema alone (the model preferred a made-up value). Grounding removed that value, the
   correct one became the model's favorite, and beam search found it.
@@ -277,8 +281,9 @@ default repetition penalty; see [`sessions/session-1.md`](sessions/session-1.md)
    (probe over all 53 empty fields, a penalty sweep from 1.0 to 1.3, and a non-empty-string
    test). See [`sessions/session-1.md`](sessions/session-1.md).
 2. **Make "valid but not best" happen under the forced layout.** *Started in session 2:* a
-   stress split, 0.5B and 1.5B, search errors vs model errors. Next: a wider and whole-record
-   beam, more items of the one trap where search helped, and fixes for the common model errors.
+   stress split, 0.5B and 1.5B, search errors vs model errors, wider and whole-record beams
+   (no gain), a trap5 split (no gain from search), and a prompt fix (large gain at 1.5B).
+   Next: test the prompt on fresh sentences, and beam search on top of the new prompt.
 3. **Distribution distortion.** Compare the model's unconstrained probability of each masked
    output with that of the gold value (Park et al., 2024).
 4. **Variable ordering.** Put a free-text "evidence" field before or after the answer fields and

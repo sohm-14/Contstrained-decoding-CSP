@@ -1,0 +1,20 @@
+{
+  "fc_schema": {
+    "n": 40,
+    "valid": 40,
+    "usable_correct": 40,
+    "clean_all_correct": 40,
+    "field_acc": 100.0,
+    "per_field": {
+      "name": 40,
+      "age": 40,
+      "city": 40,
+      "job": 40
+    },
+    "sec_per_output": 7.9,
+    "lm_calls_per_output": 12.8,
+    "dead_ends": 0,
+    "backtracks": 0,
+    "gave_up": 0
+  }
+}

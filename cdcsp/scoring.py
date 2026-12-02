@@ -9,6 +9,17 @@ PROMPT = ("Extract the person's information from the sentence below. Return only
           "object with these keys: \"name\" (string), \"age\" (integer), \"city\" (string), "
           "\"job\" (string).\n\nSentence: {sentence}")
 
+# Session 2, step 3: a prompt that names the rules behind the common model errors
+# (a second person, an old city or job, an age to compute).
+PROMPT_MAIN = ("The sentence below is about one main person. Extract that person's information "
+               "as it is now: their full name, their current age (compute it if the sentence "
+               "only gives it indirectly), the city where they live or work now, and their current "
+               "job (just the job, without old jobs or extra words). Ignore any other people, and "
+               "ignore past cities and past jobs. Return only a JSON object with these keys: "
+               "\"name\" (string), \"age\" (integer), \"city\" (string), \"job\" (string)."
+               "\n\nSentence: {sentence}")
+PROMPTS = {"base": PROMPT, "main": PROMPT_MAIN}
+
 
 def schema_ok(obj):
     return (isinstance(obj, dict) and all(k in obj for k in FIELDS)

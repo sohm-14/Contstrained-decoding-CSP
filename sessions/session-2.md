@@ -199,6 +199,41 @@ current job). Qwen2.5-1.5B (bfloat16), penalty off.
 - **So the stress-split gain from beam search (2 records) does not hold on more items of the
   same trap.** It was a small effect on 2 sentences, not a general one.
 
+### Step 3 (Dec 2): change what the model prefers, with the prompt
+
+Question: steps 1 and 2 showed that the errors are model errors, so search cannot fix them.
+Does a prompt that names the rules behind the errors fix them?
+
+New prompt (`--prompt main`, in `cdcsp/scoring.py`): *the sentence is about one main person;
+extract their information as it is now: full name, current age (compute it if needed), the
+city where they live or work now, and their current job (just the job, without old jobs or
+extra words); ignore other people, past cities and past jobs.* Same JSON keys. Method: schema
+mask with forced keys, greedy, penalty off.
+
+| Split, model | Report's prompt | New prompt | Records fixed | Records broken |
+|---|---|---|---|---|
+| stress, 0.5B | 18/40 | 16/40 | 1 | 3 |
+| stress, 1.5B | 18/40 | **22/40** | 5 | 1 |
+| trap5, 1.5B | 24/40 | **40/40** | 16 | 0 |
+
+By trap at 1.5B on the stress split (each 5 items, old prompt → new prompt): old city and old
+job written first 0 → 2; a street named like a city 3 → 5; city in the name's place 2 → 3;
+a second person with age, job, city 3 → 2; **a second person named first 0 → 0**; **an age
+to compute 0 → 0**; the other two traps 5 → 5.
+
+- **At 1.5B, the prompt fixes many of the errors that search could not.** On trap5 every
+  record is now right. This fits the diagnosis: these were model errors, and the prompt
+  changes what the model prefers.
+- **At 0.5B, the same prompt makes results slightly worse** (18 → 16). The small model does not
+  follow the longer instructions; for example it wrote "Salem Street, Denver" as the city.
+- Two traps stay at 0/5 at 1.5B: a second person named first, and an age to compute. The
+  prompt says how to handle both, and the model still gets them wrong.
+- Search errors vs model errors with the new prompt (1.5B, stress): 18 wrong records,
+  **3 search errors**, 15 model errors. Beam search was not run on these yet.
+- **Caveat:** I wrote this prompt after seeing the errors, and it names the traps ("old
+  jobs", "past cities"). That makes the test easier than a fresh one. A fair test needs new
+  sentences written after the prompt was fixed.
+
 ## Limitations of this session
 
 - 40 items per split, 8 templates, 2 small models, greedy.
@@ -238,5 +273,6 @@ current job). Qwen2.5-1.5B (bfloat16), penalty off.
 - [x] Bigger model: Qwen2.5-1.5B, schema mask, grounded, grounded + beam
 - [x] README updated
 - [x] Wider beam (8, 16) and whole-record beam (4, 8), at 1.5B: no output changed (Dec 2)
-- [ ] Next: a prompt or constraint for the common model errors (second person, current city)
+- [x] Prompt fix for the common model errors (Dec 2): 1.5B stress 18 → 22/40, trap5 24 → 40/40; 0.5B 18 → 16/40
+- [ ] Next: beam search with the new prompt (3 search errors at 1.5B); new sentences to test the prompt fairly; a constraint fix
 - [x] More items for trap 5 (40, 1.5B): beam search did not help, 24/40 for all methods (Dec 2)

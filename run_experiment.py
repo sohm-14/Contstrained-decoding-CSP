@@ -12,7 +12,7 @@ import time
 from cdcsp.data import FIELDS, make_dataset
 from cdcsp.decoders import run
 from cdcsp.lm import HFLM
-from cdcsp.scoring import PROMPT, score
+from cdcsp.scoring import PROMPTS, score
 
 METHODS = ["soft", "soft_norp", "outlines", "outlines_norp", "fc_schema", "bt_grounded", "fc_grounded", "beam_grounded"]
 LABELS = {
@@ -77,6 +77,8 @@ def main():
     ap.add_argument("--n", type=int, default=40)
     ap.add_argument("--methods", nargs="+", default=METHODS)
     ap.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
+    ap.add_argument("--prompt", default="base", choices=["base", "main"],
+                    help="base = the report's prompt; main = names the main person, current city/job (session 2, step 3)")
     ap.add_argument("--dtype", default="float32", help="float32, or bfloat16 to halve memory")
     ap.add_argument("--split", choices=["easy", "hard", "stress", "trap5"], default="easy")
     ap.add_argument("--out", default=None, help="default: results/<split>")
@@ -107,7 +109,7 @@ def main():
             for item in data:
                 if (m, item["id"]) in done:
                     continue
-                r = run(lm, item, m, PROMPT.format(sentence=item["sentence"]))
+                r = run(lm, item, m, PROMPTS[a.prompt].format(sentence=item["sentence"]))
                 r["sentence"], r["gold"] = item["sentence"], item["gold"]
                 r["score"] = score(r["output"], item["gold"])
                 rows.append(r)

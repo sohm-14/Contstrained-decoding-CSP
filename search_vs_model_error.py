@@ -26,7 +26,7 @@ import torch
 
 from cdcsp.data import FIELDS
 from cdcsp.lm import HFLM
-from cdcsp.scoring import PROMPT
+from cdcsp.scoring import PROMPTS
 
 
 def layout(values):
@@ -47,8 +47,8 @@ def logprob(lm, text):
     return tok_lp[len(p_ids) - 1:].sum().item()
 
 
-def classify(lm, row):
-    lm.set_prompt(PROMPT.format(sentence=row["sentence"]))
+def classify(lm, row, prompt="base"):
+    lm.set_prompt(PROMPTS[prompt].format(sentence=row["sentence"]))
     parsed = row["score"]["parsed"] or {}
     filled = {f: parsed.get(f, "") for f in FIELDS}
     gold_lp = logprob(lm, layout(row["gold"]))
@@ -65,6 +65,8 @@ def main():
     ap.add_argument("--split", default="stress")
     ap.add_argument("--method", default="fc_schema")
     ap.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
+    ap.add_argument("--prompt", default="base", choices=["base", "main"],
+                    help="base = the report's prompt; main = names the main person, current city/job (session 2, step 3)")
     ap.add_argument("--dtype", default="float32")
     ap.add_argument("--results", default=None, help="folder with raw.jsonl (default results/<split>)")
     a = ap.parse_args()
@@ -76,7 +78,7 @@ def main():
             rows[r["id"]] = r
     wrong = [r for r in rows.values() if not r["score"]["clean_all_correct"]]
     lm = HFLM(a.model, dtype=a.dtype)
-    out = [classify(lm, r) for r in sorted(wrong, key=lambda r: r["id"])]
+    out = [classify(lm, r, a.prompt) for r in sorted(wrong, key=lambda r: r["id"])]
     path = os.path.join(folder, f"errors_{a.method}.jsonl")
     with open(path, "w") as fh:
         for o in out:

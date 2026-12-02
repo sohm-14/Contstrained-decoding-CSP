@@ -1,0 +1,56 @@
+{
+  "fc_schema": {
+    "n": 40,
+    "valid": 40,
+    "usable_correct": 24,
+    "clean_all_correct": 24,
+    "field_acc": 90.0,
+    "per_field": {
+      "name": 40,
+      "age": 40,
+      "city": 40,
+      "job": 24
+    },
+    "sec_per_output": 7.14,
+    "lm_calls_per_output": 13.6,
+    "dead_ends": 0,
+    "backtracks": 0,
+    "gave_up": 0
+  },
+  "fc_grounded": {
+    "n": 40,
+    "valid": 40,
+    "usable_correct": 24,
+    "clean_all_correct": 24,
+    "field_acc": 90.0,
+    "per_field": {
+      "name": 40,
+      "age": 40,
+      "city": 40,
+      "job": 24
+    },
+    "sec_per_output": 6.8,
+    "lm_calls_per_output": 13.4,
+    "dead_ends": 0,
+    "backtracks": 0,
+    "gave_up": 0
+  },
+  "beam_grounded": {
+    "n": 40,
+    "valid": 40,
+    "usable_correct": 24,
+    "clean_all_correct": 24,
+    "field_acc": 90.0,
+    "per_field": {
+      "name": 40,
+      "age": 40,
+      "city": 40,
+      "job": 24
+    },
+    "sec_per_output": 17.4,
+    "lm_calls_per_output": 33.2,
+    "dead_ends": 0,
+    "backtracks": 0,
+    "gave_up": 0
+  }
+}

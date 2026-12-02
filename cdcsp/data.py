@@ -37,6 +37,24 @@ STRESS_TEMPLATES = [
     "Profile: {city} | {job} | age {age} | {name} (formerly a farmer in Salem, 2010-2015)",
 ]
 
+# Trap-5 split (session 2): the one trap where search helped. Each sentence names an old
+# job and a current job; the gold job is the current one.
+TRAP5_TEMPLATES = [
+    "{name} is {age}, lives in {city}, and used to be {old_a} but is now {job_a}.",
+    "{name} ({age}) of {city} was {old_a} for years; now they work as {job_a}.",
+    "Former {old} {name}, {age}, now works as {job_a} in {city}.",
+    "{name}, {age}, quit being {old_a} and became {job_a} in {city}.",
+    "In {city}, {name} ({age}) switched from {old} to {job} last year.",
+    "{name} is {job_a} in {city} now, at {age}, but trained as {old_a}.",
+    "Once {old_a}, {name} is now {age} and works in {city} as {job_a}.",
+    "{name}, {age}: {city}, {job} (previously {old}).",
+]
+
+
+def _a(word):
+    return ("an " if word[0] in "aeiou" else "a ") + word
+
+
 FIRST = ["Zara", "Emily", "Omar", "Priya", "Lucas", "Hana", "Diego", "Amara", "Noah", "Mei",
          "Ivan", "Sofia", "Kwame", "Lena", "Arjun", "Chloe", "Mateo", "Yuki", "Fatima", "Ben"]
 LAST = ["Weber", "Silva", "Haddad", "Sharma", "Moreau", "Kim", "Lopez", "Okafor", "Brown",
@@ -47,8 +65,17 @@ JOBS = ["mechanic", "librarian", "nurse", "teacher", "plumber", "chef", "pilot",
         "architect", "electrician", "pharmacist", "carpenter"]
 
 
+def _extra(rng, gt, split):
+    extra = {"age_next": gt["age"] + 1}
+    if split == "trap5":  # only this split draws an old job, so other splits stay the same
+        old = rng.choice([j for j in JOBS if j != gt["job"]])
+        extra.update(old=old, old_a=_a(old), job_a=_a(gt["job"]))
+    return extra
+
+
 def make_dataset(n=40, seed=442, split="easy"):
-    templates = {"easy": TEMPLATES, "hard": HARD_TEMPLATES, "stress": STRESS_TEMPLATES}[split]
+    templates = {"easy": TEMPLATES, "hard": HARD_TEMPLATES, "stress": STRESS_TEMPLATES,
+                 "trap5": TRAP5_TEMPLATES}[split]
     rng = random.Random(seed)
     items = []
     for i in range(n):
@@ -60,5 +87,5 @@ def make_dataset(n=40, seed=442, split="easy"):
         }
         template = templates[i % len(templates)]
         items.append({"id": i, "template": i % len(templates), "split": split,
-                      "sentence": template.format(**gt, age_next=gt["age"] + 1), "gold": gt})
+                      "sentence": template.format(**gt, **_extra(rng, gt, split)), "gold": gt})
     return items

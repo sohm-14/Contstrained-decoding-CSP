@@ -165,14 +165,44 @@ right; we did not test that.)
 - **Null result: no wider or whole-record beam changed a single output** of the 20.
 - This is what the search-error analysis predicts: these 20 records are model errors (the
   model scores the wrong record higher), so no search, however wide, picks the right one.
-- The cost grows fast: a width-16 beam needs about 4 times the model calls of width 4, for
+- The cost grows fast: a width-16 beam needs about 3.3 times the model calls of width 4, for
   no gain here.
 - The whole-record beam (`rbeam4_grounded`, `rbeam8_grounded`) scores the full record, so
   a field's value can depend on the other fields. That did not help either.
 
+### Step 2 (Dec 2, scheduled run): more items of trap 5
+
+Question: on the stress split, beam search fixed 2 records, both of trap 5 ("used to be a
+farmer but is now a plumber"). Does that hold on more items of this trap?
+
+New `trap5` split: 40 items, 8 templates, each with an old job and a current job (gold = the
+current job). Qwen2.5-1.5B (bfloat16), penalty off.
+
+| Method | All 4 fields right | `job` right |
+|---|---|---|
+| Schema mask, greedy | 24/40 | 24/40 |
+| Grounded, greedy | 24/40 | 24/40 |
+| Grounded + beam (width 4) | 24/40 | 24/40 |
+
+- **Null result: beam search did not help here.** All three methods got the same 24 records
+  right. Name, age and city were right in all 40 records; every error is in `job`.
+- **Search errors: 1 of 16** wrong records (#16, for both greedy methods). The other 15 are
+  model errors.
+- Beam search changed 2 outputs, and both stayed wrong. It even made them longer:
+  "dentist" became "used to be a dentist but is now a pilot", and #16 (the one search error)
+  became "used to be an electrician but is now a nurse". A per-field beam ranks complete
+  values of one field, and a longer grounded span can score higher than the short right one.
+- By template (5 items each): "was a teacher for years; now they work as a carpenter" 0/5
+  (the old job is picked), "carpenter (previously teacher)" 0/5 (the whole span is copied,
+  which exact-match scoring counts as wrong), "used to be X but is now Y" 1/5,
+  "switched from X to Y" 3/5, the other four templates 5/5.
+- **So the stress-split gain from beam search (2 records) does not hold on more items of the
+  same trap.** It was a small effect on 2 sentences, not a general one.
+
 ## Limitations of this session
 
-- 40 items, 8 templates, 2 small models, greedy. One search error case type (trap 5).
+- 40 items per split, 8 templates, 2 small models, greedy.
+- Exact-match scoring: "carpenter (previously teacher)" counts as wrong for "carpenter".
 - 1.5B in bfloat16: log-probabilities are a little less exact than in float32.
 - The search-error test scores each record with its standard tokenization, not the token path
   the decoder took.
@@ -209,4 +239,4 @@ right; we did not test that.)
 - [x] README updated
 - [x] Wider beam (8, 16) and whole-record beam (4, 8), at 1.5B: no output changed (Dec 2)
 - [ ] Next: a prompt or constraint for the common model errors (second person, current city)
-- [ ] Next: more items for trap 5, the one trap where search helped
+- [x] More items for trap 5 (40, 1.5B): beam search did not help, 24/40 for all methods (Dec 2)

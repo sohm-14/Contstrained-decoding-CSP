@@ -222,7 +222,11 @@ written first, or an age to compute). Penalty off everywhere. Details:
   could not undo the first token "farmer"); grounded beam wrote "plumber".
 - **A wider or whole-record beam does not help.** On the 20 records grounded beam 4 got wrong
   (1.5B), beams of width 8 and 16, and a beam over the whole record (width 4 and 8), changed
-  no output at all, at up to 4 times the model calls. These records are model errors.
+  no output at all, at up to 3.3 times the model calls. These records are model errors.
+- **More items of the "used to be X, now Y" trap (40, 1.5B):** greedy, grounded greedy and
+  grounded beam all got 24/40. Beam search did not fix the one search error there and made two
+  outputs longer ("used to be a dentist but is now a pilot"). The 2-record gain above did not
+  hold on more items.
 - **A constraint can turn a model error into a search error.** One record was a model error with
   the schema alone (the model preferred a made-up value). Grounding removed that value, the
   correct one became the model's favorite, and beam search found it.
@@ -305,7 +309,7 @@ Peak memory is about 3 GB; run one experiment at a time on an 8 GB machine.
 ## Files
 
 ```
-cdcsp/data.py         synthetic sentences: easy, hard and stress splits (seed 442)
+cdcsp/data.py         synthetic sentences: easy, hard, stress and trap5 splits (seed 442)
 cdcsp/constraints.py  consistent / feasible / complete checks per field
 cdcsp/decoders.py     the methods (Outlines baseline is in cdcsp/lm.py)
 cdcsp/lm.py           Hugging Face wrapper with a per-step cache, and a fake LM for tests

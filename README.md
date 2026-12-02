@@ -220,6 +220,9 @@ written first, or an age to compute). Penalty off everywhere. Details:
   and beam search fixed both. Example: for *"...used to be a farmer but is now a plumber"*, greedy
   wrote "farmer, plumber"; grounded greedy wrote "farmer but is now a plumber" (valid, but it
   could not undo the first token "farmer"); grounded beam wrote "plumber".
+- **A wider or whole-record beam does not help.** On the 20 records grounded beam 4 got wrong
+  (1.5B), beams of width 8 and 16, and a beam over the whole record (width 4 and 8), changed
+  no output at all, at up to 4 times the model calls. These records are model errors.
 - **A constraint can turn a model error into a search error.** One record was a model error with
   the schema alone (the model preferred a made-up value). Grounding removed that value, the
   correct one became the model's favorite, and beam search found it.

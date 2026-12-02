@@ -78,14 +78,18 @@ def main():
     ap.add_argument("--methods", nargs="+", default=METHODS)
     ap.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
     ap.add_argument("--dtype", default="float32", help="float32, or bfloat16 to halve memory")
-    ap.add_argument("--split", choices=["easy", "hard", "stress"], default="easy")
+    ap.add_argument("--split", choices=["easy", "hard", "stress", "trap5"], default="easy")
     ap.add_argument("--out", default=None, help="default: results/<split>")
+    ap.add_argument("--ids", default=None, help="comma-separated item ids to run (default: all)")
     ap.add_argument("--summarize-only", action="store_true",
                     help="rebuild summary.md / summary.json from raw.jsonl, no model")
     a = ap.parse_args()
     a.out = a.out or os.path.join("results", a.split)
     os.makedirs(a.out, exist_ok=True)
     data = make_dataset(a.n, split=a.split)
+    if a.ids:
+        keep = {int(x) for x in a.ids.split(",")}
+        data = [d for d in data if d["id"] in keep]
     lm = None if a.summarize_only else HFLM(a.model, dtype=a.dtype)
     raw = os.path.join(a.out, "raw.jsonl")
     done = set()

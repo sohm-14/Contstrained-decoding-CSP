@@ -144,6 +144,32 @@ log-probability units (median 6.6).
   errors. Fixes there must change what the model prefers: a bigger or better model, a prompt
   that says which person, or a constraint that encodes the rule (for example "the current city").
 
+### Step 1 (Dec 2, scheduled run): a wider beam and a whole-record beam
+
+Question: the field-by-field beam of width 4 fixed 2 records. Does a wider beam, or a beam
+over the whole record at once, fix more?
+
+Setup: Qwen2.5-1.5B (bfloat16), grounded, stress split. To fit the run in the time budget,
+the new beams ran only on the **20 records that beam 4 got wrong**: a wider beam can only
+add correct records there. (It could in principle break one of the 20 records beam 4 got
+right; we did not test that.)
+
+| Search | Width | Fixed (of the 20 records beam 4 got wrong) | Output changed vs beam 4 | LM forward passes per record |
+|---|---|---|---|---|
+| per field | 4 | 0/20 | 0/20 | 31.6 |
+| per field | 8 | 0/20 | 0/20 | 55.6 |
+| per field | 16 | 0/20 | 0/20 | 102.8 |
+| whole record | 4 | 0/20 | 0/20 | 45.7 |
+| whole record | 8 | 0/20 | 0/20 | 86.7 |
+
+- **Null result: no wider or whole-record beam changed a single output** of the 20.
+- This is what the search-error analysis predicts: these 20 records are model errors (the
+  model scores the wrong record higher), so no search, however wide, picks the right one.
+- The cost grows fast: a width-16 beam needs about 4 times the model calls of width 4, for
+  no gain here.
+- The whole-record beam (`rbeam4_grounded`, `rbeam8_grounded`) scores the full record, so
+  a field's value can depend on the other fields. That did not help either.
+
 ## Limitations of this session
 
 - 40 items, 8 templates, 2 small models, greedy. One search error case type (trap 5).
@@ -181,6 +207,6 @@ log-probability units (median 6.6).
 - [x] Search-vs-model-error table (0.5B and 1.5B)
 - [x] Bigger model: Qwen2.5-1.5B, schema mask, grounded, grounded + beam
 - [x] README updated
-- [ ] Next: wider beam (8, 16) and whole-record beam (not per field), on the search-error cases
+- [x] Wider beam (8, 16) and whole-record beam (4, 8), at 1.5B: no output changed (Dec 2)
 - [ ] Next: a prompt or constraint for the common model errors (second person, current city)
 - [ ] Next: more items for trap 5, the one trap where search helped

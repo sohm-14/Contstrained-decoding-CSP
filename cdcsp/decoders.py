@@ -12,6 +12,7 @@
 The JSON keys and punctuation are forced. The model only chooses the value tokens.
 """
 import json
+import re
 import time
 
 from .constraints import StringField, make_fields
@@ -146,20 +147,20 @@ def greedy_field_schema(lm, text, field, closer, stats):
     return greedy_field(lm, text, loose, closer, stats)
 
 
-def beam_field(lm, text, field, closer, stats):
+def beam_field(lm, text, field, closer, stats, width=BEAM):
     beams = [(0.0, text, "")]        # (log-prob, text, value)
     done = []
     for _ in range(MAX_VALUE_STEPS):
         cand = []
         for score, t, v in beams:
             stats.lm_calls += lm.cost(t)
-            for tok, lp, new, closed, used in moves(lm, t, v, field, closer, "fc", limit=BEAM):
+            for tok, lp, new, closed, used in moves(lm, t, v, field, closer, "fc", limit=width):
                 if closed:
                     done.append((score + lp, finish(t + tok, closer, used), new))
                 else:
                     cand.append((score + lp, t + tok, new))
         cand.sort(key=lambda x: -x[0])
-        beams = cand[:BEAM]
+        beams = cand[:width]
         best_done = max((d[0] for d in done), default=float("-inf"))
         # log-probs only go down, so no open beam can beat a finished one that is better
         if not beams or best_done >= beams[0][0]:
@@ -173,11 +174,62 @@ def beam_field(lm, text, field, closer, stats):
 
 # ---------------------------------------------------------------- full records
 
+def record_beam(lm, sentence, fields, width, stats):
+    """Whole-record beam: one beam over all four fields together, so a value is chosen by
+    the probability of the full record, not only of its own field. Keeps `width` partial
+    records; stops when the best finished record beats every open one."""
+    pre, end = layout()
+    closers = []
+    for i, f in enumerate(FIELDS):
+        nxt = pre[FIELDS[i + 1]] if i + 1 < len(FIELDS) else end
+        closers.append(('"' if f != "age" else "") + nxt)
+    beams = [(0.0, pre[FIELDS[0]], 0, "")]          # (log-prob, text, field index, value)
+    done = []
+    for _ in range(MAX_VALUE_STEPS * len(FIELDS)):
+        cand = []
+        for score, t, k, v in beams:
+            stats.lm_calls += lm.cost(t)
+            f = FIELDS[k]
+            for tok, lp, new, closed, used in moves(lm, t, v, fields[f], closers[k], "fc", limit=width):
+                if not closed:
+                    cand.append((score + lp, t + tok, k, new))
+                elif k + 1 == len(FIELDS):
+                    done.append((score + lp, finish(t + tok, closers[k], used)))
+                else:
+                    cand.append((score + lp, finish(t + tok, closers[k], used), k + 1, ""))
+        cand.sort(key=lambda x: -x[0])
+        beams = cand[:width]
+        best_done = max((d[0] for d in done), default=float("-inf"))
+        if not beams or best_done >= beams[0][0]:
+            break
+    if not done:
+        stats.gave_up += 1
+        return None
+    return max(done, key=lambda d: d[0])[1]
+
+
+BEAM_METHOD = re.compile(r"^(r?)beam(\d*)_grounded$")
+
+
 def constrained(lm, sentence, method):
+    """Methods: fc_schema, fc_grounded, bt_grounded, beam_grounded (width 4, per field),
+    beam8_grounded / beam16_grounded (wider per-field beam), rbeam4_grounded /
+    rbeam8_grounded (whole-record beam)."""
+    m = BEAM_METHOD.match(method)
+    if m and m.group(1):                             # whole-record beam
+        stats = Stats()
+        out = record_beam(lm, sentence, make_fields(sentence, True), int(m.group(2) or BEAM), stats)
+        if out is not None:
+            return out, stats
+        return constrained(lm, sentence, "fc_grounded")
+    if m:                                            # per-field beam, any width
+        width = int(m.group(2) or BEAM)
+        method = "beam_grounded"
     grounded = method != "fc_schema"
     fields = make_fields(sentence, grounded)
     search = {"fc_schema": greedy_field, "fc_grounded": greedy_field,
-              "bt_grounded": backtrack_field, "beam_grounded": beam_field}[method]
+              "bt_grounded": backtrack_field,
+              "beam_grounded": (lambda *a: beam_field(*a, width=width)) if m else beam_field}[method]
     if method == "bt_grounded":
         fields = make_fields(sentence, True)
     pre, end = layout()

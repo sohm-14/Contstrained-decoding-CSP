@@ -234,8 +234,10 @@ Compare cost by LM forward passes.
 ## Status and next steps
 
 Started Nov 26, 2026. Done so far: decoders, tests, the Outlines baseline, and the first
-results on 2 splits. **Session 1 (step 1 below) is in progress:** plan and status in
-[`sessions/session-1.md`](sessions/session-1.md). Planned next:
+results on 2 splits. **Session 1** (Nov 27–30, closed): the empty strings came from the
+default repetition penalty; see [`sessions/session-1.md`](sessions/session-1.md).
+**Session 2** (in progress): search errors vs model errors on a harder `stress` split; see
+[`sessions/session-2.md`](sessions/session-2.md). Planned next:
 
 1. **Find the empty-string cause.** *Done in session 1:* the default repetition penalty
    (probe over all 53 empty fields, a penalty sweep from 1.0 to 1.3, and a non-empty-string
@@ -274,7 +276,7 @@ Peak memory is about 3 GB; run one experiment at a time on an 8 GB machine.
 ## Files
 
 ```
-cdcsp/data.py         synthetic sentences (5 templates, seed 442)
+cdcsp/data.py         synthetic sentences: easy, hard and stress splits (seed 442)
 cdcsp/constraints.py  consistent / feasible / complete checks per field
 cdcsp/decoders.py     the methods (Outlines baseline is in cdcsp/lm.py)
 cdcsp/lm.py           Hugging Face wrapper with a per-step cache, and a fake LM for tests
@@ -283,6 +285,7 @@ run_experiment.py     runs everything and writes results/
 probe_outlines_tokens.py  token-level view of one Outlines output
 probe_empties.py      session 1: token-level probe of every empty Outlines field
 summarize_sweep.py    session 1: repetition-penalty sweep table
+search_vs_model_error.py  session 2: is each wrong record a search error or a model error?
 sessions/             one plan-and-status file per working session
 tests/                dead-end, pruning and beam tests without a model
 report/               the original CMPSC 442 report (PDF)

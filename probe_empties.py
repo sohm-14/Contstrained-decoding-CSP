@@ -71,7 +71,7 @@ def probe(lm, om, sentence, topn=4):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--split", default="easy", choices=["easy", "hard"])
+    ap.add_argument("--split", default="easy", choices=["easy", "hard", "stress"])
     ap.add_argument("--limit", type=int, default=None)
     a = ap.parse_args()
     raw = os.path.join("results", a.split, "raw.jsonl")

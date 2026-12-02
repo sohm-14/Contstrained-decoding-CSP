@@ -22,6 +22,21 @@ HARD_TEMPLATES = [
     "Ask for {name} at the {city} office: the {job} who turned {age} last spring.",
 ]
 
+# Stress split (session 2): each sentence has a feature that can pull a greedy decoder
+# off the right value, while the right answer stays clear to a human reader:
+# several numbers, a second person, a second city, words between name and job,
+# a name that is also a city, or an age you must compute.
+STRESS_TEMPLATES = [
+    "At 19, {name} left Salem; now {age}, they work as a {job} in {city} and have two kids.",
+    "{name}'s sister, a 31-year-old farmer in Salem, says {name} is {age} and works as a {job} in {city}.",
+    "{name}, {age}, has been a {job} in {city} for 9 years and owns 3 bikes.",
+    "{name} ({age}) spent 12 years in Salem as a cashier and now works in {city} as a {job}.",
+    "Ask Jordan Miller, 52, about {name}: the {age}-year-old {job} who runs the {city} branch.",
+    "{name} is {age}, lives on Salem Street in {city}, and used to be a farmer but is now a {job}.",
+    "The {job} {name} turns {age_next} next month and has lived in {city} all their life.",
+    "Profile: {city} | {job} | age {age} | {name} (formerly a farmer in Salem, 2010-2015)",
+]
+
 FIRST = ["Zara", "Emily", "Omar", "Priya", "Lucas", "Hana", "Diego", "Amara", "Noah", "Mei",
          "Ivan", "Sofia", "Kwame", "Lena", "Arjun", "Chloe", "Mateo", "Yuki", "Fatima", "Ben"]
 LAST = ["Weber", "Silva", "Haddad", "Sharma", "Moreau", "Kim", "Lopez", "Okafor", "Brown",
@@ -33,7 +48,7 @@ JOBS = ["mechanic", "librarian", "nurse", "teacher", "plumber", "chef", "pilot",
 
 
 def make_dataset(n=40, seed=442, split="easy"):
-    templates = HARD_TEMPLATES if split == "hard" else TEMPLATES
+    templates = {"easy": TEMPLATES, "hard": HARD_TEMPLATES, "stress": STRESS_TEMPLATES}[split]
     rng = random.Random(seed)
     items = []
     for i in range(n):
@@ -45,5 +60,5 @@ def make_dataset(n=40, seed=442, split="easy"):
         }
         template = templates[i % len(templates)]
         items.append({"id": i, "template": i % len(templates), "split": split,
-                      "sentence": template.format(**gt), "gold": gt})
+                      "sentence": template.format(**gt, age_next=gt["age"] + 1), "gold": gt})
     return items

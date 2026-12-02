@@ -77,7 +77,7 @@ def main():
     ap.add_argument("--n", type=int, default=40)
     ap.add_argument("--methods", nargs="+", default=METHODS)
     ap.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
-    ap.add_argument("--split", choices=["easy", "hard"], default="easy")
+    ap.add_argument("--split", choices=["easy", "hard", "stress"], default="easy")
     ap.add_argument("--out", default=None, help="default: results/<split>")
     ap.add_argument("--summarize-only", action="store_true",
                     help="rebuild summary.md / summary.json from raw.jsonl, no model")
